@@ -51,7 +51,7 @@ final class Vendor {
 
     var orderCount: Int { purchases?.count ?? 0 }
 
-    var totalSpent: Double {
-        roundedToCents((purchases ?? []).reduce(0) { $0 + $1.totalCost })
+    var lastOrderDate: String? {
+        (purchases ?? []).map(\.date).max()
     }
 }

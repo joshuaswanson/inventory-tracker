@@ -173,7 +173,7 @@ struct CombineVendorsView: View {
             CombineCandidate(
                 id: vendor.id,
                 name: vendor.name,
-                detail: "\(vendor.orderCount) purchase\(vendor.orderCount == 1 ? "" : "s"), \(Format.currency(vendor.totalSpent)) spent",
+                detail: "\(vendor.orderCount) purchase\(vendor.orderCount == 1 ? "" : "s")",
                 similarity: NameSimilarity.score(keeper.name, vendor.name)
             )
         }

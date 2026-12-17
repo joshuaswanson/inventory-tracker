@@ -162,12 +162,12 @@ struct DashboardView: View {
     }
 
     private func vendorsContent() -> WidgetContent {
-        let ranked = vendors.map { ($0, $0.totalSpent) }.sorted { ($1.1, $0.0.name) < ($0.1, $1.0.name) }
+        let ranked = vendors.sorted { ($1.orderCount, $0.name) < ($0.orderCount, $1.name) }
         return WidgetContent(
             systemImage: "building.2.fill", tone: .purple, title: "Vendors", value: "\(vendors.count)",
-            caption: ranked.first.map { "Most spent at \($0.0.name)" } ?? "No vendors yet",
-            rows: ranked.prefix(Self.rowLimit).map { vendor, spent in
-                WidgetRow(id: vendor.id, label: vendor.name, trailing: Format.currency(spent)) {
+            caption: ranked.first.map { "Most orders from \($0.name)" } ?? "No vendors yet",
+            rows: ranked.prefix(Self.rowLimit).map { vendor in
+                WidgetRow(id: vendor.id, label: vendor.name, trailing: plural(vendor.orderCount, "order")) {
                     router.show(.vendors)
                     router.open(.vendor(vendor.id))
                 }

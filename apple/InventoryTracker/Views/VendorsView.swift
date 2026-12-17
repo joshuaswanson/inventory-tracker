@@ -22,7 +22,7 @@ private enum VendorFilter: String, CaseIterable, Hashable {
 }
 
 private enum VendorSortKey {
-    case name, contact, phone, email, orders, spent
+    case name, contact, phone, email, orders
 }
 
 struct VendorEmailLink: View {
@@ -102,7 +102,6 @@ struct VendorsView: View {
         case .phone: return orderedText(first.phone, second.phone, ascending: ascending)
         case .email: return orderedText(first.email, second.email, ascending: ascending)
         case .orders: return ordered(first.orderCount, second.orderCount, ascending: ascending)
-        case .spent: return ordered(first.totalSpent, second.totalSpent, ascending: ascending)
         }
     }
 
@@ -129,11 +128,6 @@ struct VendorsView: View {
             DataColumn("Orders", sortKey: .orders, weight: 0.6) { vendor in
                 Text("\(vendor.orderCount)")
             },
-            DataColumn("Total Spent", sortKey: .spent, weight: 0.9, isNumeric: true) { vendor in
-                Text(Format.currency(vendor.totalSpent))
-                    .fontWeight(.medium)
-                    .foregroundStyle(Theme.green)
-            },
             DataColumn("", weight: 0.7) { vendor in
                 HStack(spacing: 2) {
                     Spacer(minLength: 0)
@@ -159,9 +153,6 @@ struct VendorsView: View {
                         .foregroundStyle(Theme.textSecondary)
                 }
                 Spacer(minLength: 0)
-                Text(Format.currency(vendor.totalSpent))
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.green)
             }
         }
         .contextMenu {

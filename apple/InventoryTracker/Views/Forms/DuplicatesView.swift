@@ -151,7 +151,7 @@ struct DuplicatesView: View {
                 return DuplicateEntry(id: id, name: item.name, detail: "\(item.metrics().currentInventory) \(item.unitAbbreviation) in stock, \(purchases) purchase\(purchases == 1 ? "" : "s")")
             case .vendors:
                 guard let vendor = vendors.first(where: { $0.id == id }) else { return nil }
-                return DuplicateEntry(id: id, name: vendor.name, detail: "\(vendor.orderCount) purchase\(vendor.orderCount == 1 ? "" : "s"), \(Format.currency(vendor.totalSpent)) spent")
+                return DuplicateEntry(id: id, name: vendor.name, detail: "\(vendor.orderCount) purchase\(vendor.orderCount == 1 ? "" : "s")")
             }
         }
     }

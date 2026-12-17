@@ -36,7 +36,7 @@ struct VendorDetailView: View {
         } content: {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: isWide ? 180 : 150), spacing: 16)], spacing: 16) {
                 StatCard(label: "Total Orders", value: "\(vendor.orderCount)")
-                StatCard(label: "Total Spent", value: Format.currency(vendor.totalSpent), valueColor: Theme.green)
+                StatCard(label: "Last Order", value: vendor.lastOrderDate.map(Format.longDate) ?? Format.missing)
             }
             .padding(.bottom, 24)
 
