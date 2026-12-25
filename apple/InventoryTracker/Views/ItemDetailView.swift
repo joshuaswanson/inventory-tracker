@@ -35,6 +35,7 @@ struct ItemDetailView: View {
     @Query private var matches: [Item]
     @Environment(Router.self) private var router
     @Environment(\.isWideLayout) private var isWide
+    @Environment(\.openURL) private var openURL
 
     init(itemID: String) {
         _matches = Query(filter: #Predicate<Item> { $0.id == itemID })
@@ -47,7 +48,7 @@ struct ItemDetailView: View {
     }
 
     private func detail(_ item: Item, metrics: ItemMetrics) -> some View {
-        DetailScreen(title: item.name) {
+        DetailScreen(title: item.name, image: item.imageData, placesActionsBelowTitle: true) {
             if isWide {
                 Button("Edit") { router.sheet = .item(item) }
                     .buttonStyle(.themedSecondary)
@@ -61,6 +62,7 @@ struct ItemDetailView: View {
                     .buttonStyle(.themedPrimary)
                 Button("+ Usage") { router.sheet = .usage(nil, itemID: item.id) }
                     .buttonStyle(.themedPrimary)
+                websiteButton(item)
             } else {
                 Menu {
                     Button("Add Purchase", systemImage: "cart.badge.plus") { router.sheet = .purchase(nil, itemID: item.id) }
@@ -68,6 +70,9 @@ struct ItemDetailView: View {
                     Button("Count Stock", systemImage: "number") { router.sheet = .count(item) }
                     Button("Edit", systemImage: "pencil") { router.sheet = .item(item) }
                     Button("Combine Duplicates", systemImage: "arrow.triangle.merge") { router.sheet = .combineItem(item) }
+                    ForEach(ProductLink.links(for: item)) { link in
+                        Button("View on \(link.vendorName)", systemImage: "safari") { openURL(link.url) }
+                    }
                 } label: {
                     Label("Actions", systemImage: "plus")
                 }
@@ -88,6 +93,28 @@ struct ItemDetailView: View {
                     .padding(.bottom, 16)
             }
             details(item, metrics: metrics)
+        }
+    }
+
+    @ViewBuilder
+    private func websiteButton(_ item: Item) -> some View {
+        let links = ProductLink.links(for: item)
+        if links.count == 1, let link = links.first {
+            Button { openURL(link.url) } label: {
+                Label("View on \(link.vendorName)", systemImage: "safari")
+            }
+            .buttonStyle(.themedSecondary)
+        } else if links.count > 1 {
+            Menu {
+                ForEach(links) { link in
+                    Button(link.vendorName) { openURL(link.url) }
+                }
+            } label: {
+                Label("View on Website", systemImage: "safari")
+            }
+            .menuStyle(.button)
+            .buttonStyle(.themedSecondary)
+            .fixedSize()
         }
     }
 
@@ -159,10 +186,14 @@ struct ItemDetailView: View {
                     ForEach(purchases) { purchase in
                         MiniRow(showsDivider: purchase.id != purchases.last?.id) {
                             Text(Format.shortDate(purchase.date)).frame(width: 56, alignment: .leading)
-                            Text(purchase.vendor?.name ?? Format.missing)
-                                .foregroundStyle(Theme.textSecondary)
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Group {
+                                if let vendor = purchase.vendor {
+                                    TextLinkButton(title: vendor.name, color: Theme.textSecondary) { router.open(.vendor(vendor.id)) }
+                                } else {
+                                    Text(Format.missing).foregroundStyle(Theme.textSecondary)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             Text("\(purchase.quantity) \(item.unitAbbreviation)")
                             Text(Format.currency(purchase.pricePerUnit))
                                 .fontWeight(.medium)

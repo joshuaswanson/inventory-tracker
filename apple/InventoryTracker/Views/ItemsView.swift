@@ -134,7 +134,10 @@ struct ItemsView: View {
     private var columns: [DataColumn<ItemRow, ItemSortKey>] {
         [
             DataColumn("Name", sortKey: .name, weight: 3.4) { row in
-                Text(row.item.name).fontWeight(.medium)
+                HStack(spacing: 10) {
+                    ProductThumbnail(data: row.item.imageData, size: 30)
+                    Text(row.item.name).fontWeight(.medium)
+                }
             },
             DataColumn("Stock", sortKey: .stock, weight: 1.5) { row in
                 StockBar(
@@ -176,10 +179,13 @@ struct ItemsView: View {
             router.open(.item(row.item.id))
         } content: {
             VStack(alignment: .leading, spacing: 8) {
-                Text(row.item.name)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.text)
-                    .multilineTextAlignment(.leading)
+                HStack(spacing: 10) {
+                    ProductThumbnail(data: row.item.imageData, size: 36)
+                    Text(row.item.name)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                        .multilineTextAlignment(.leading)
+                }
                 StockBar(
                     stock: row.metrics.currentInventory,
                     reorderLevel: row.item.reorderLevel,

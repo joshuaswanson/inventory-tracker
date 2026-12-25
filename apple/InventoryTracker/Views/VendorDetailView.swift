@@ -94,7 +94,7 @@ struct VendorDetailView: View {
                     ForEach(purchases) { purchase in
                         MiniRow(showsDivider: purchase.id != purchases.last?.id) {
                             Text(Format.shortDate(purchase.date)).frame(width: 56, alignment: .leading)
-                            Text(purchase.item?.name ?? "Unknown")
+                            itemLink(purchase)
                                 .lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Text(Format.currency(purchase.totalCost)).fontWeight(.medium)
@@ -102,6 +102,15 @@ struct VendorDetailView: View {
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func itemLink(_ purchase: Purchase) -> some View {
+        if let item = purchase.item {
+            TextLinkButton(title: item.name) { router.open(.item(item.id)) }
+        } else {
+            Text("Unknown")
         }
     }
 

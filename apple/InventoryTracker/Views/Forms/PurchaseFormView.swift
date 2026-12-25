@@ -7,6 +7,8 @@ struct PurchaseFormView: View {
     @Query private var vendors: [Vendor]
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(Router.self) private var router
+    @Environment(\.openURL) private var openURL
     @State private var itemID: String
     @State private var vendorID: String
     @State private var date: String
@@ -58,6 +60,9 @@ struct PurchaseFormView: View {
             errorMessage: quantityError ?? errorMessage,
             onSave: save
         ) {
+            if let purchase {
+                shortcuts(for: purchase)
+            }
             LabeledField(title: "Item", isRequired: true) {
                 ItemSearchField(items: sortedItems, itemID: $itemID)
             }
@@ -91,6 +96,29 @@ struct PurchaseFormView: View {
                 ThemedTextArea(placeholder: "Optional notes", text: $notes)
             }
         }
+    }
+
+    private func shortcuts(for purchase: Purchase) -> some View {
+        HStack(spacing: 8) {
+            if let item = purchase.item {
+                Button { go(to: .item(item.id)) } label: { Label("Go to Item", systemImage: "archivebox") }
+                    .buttonStyle(.themedSecondary)
+            }
+            if let vendor = purchase.vendor {
+                Button { go(to: .vendor(vendor.id)) } label: { Label("Go to Vendor", systemImage: "building.2") }
+                    .buttonStyle(.themedSecondary)
+            }
+            if let link = ProductLink.link(for: purchase) {
+                Button { openURL(link.url) } label: { Label("View on \(link.vendorName)", systemImage: "safari") }
+                    .buttonStyle(.themedSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func go(to route: AppRoute) {
+        router.sheet = nil
+        router.open(route)
     }
 
     private func save() {

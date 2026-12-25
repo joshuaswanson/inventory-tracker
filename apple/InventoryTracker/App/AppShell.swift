@@ -295,6 +295,8 @@ struct Screen<Actions: View, Content: View>: View {
 
 struct DetailScreen<Actions: View, Content: View>: View {
     let title: String
+    var image: Data?
+    var placesActionsBelowTitle = false
     @ViewBuilder let actions: Actions
     @ViewBuilder let content: Content
     @Environment(\.isWideLayout) private var isWide
@@ -304,27 +306,27 @@ struct DetailScreen<Actions: View, Content: View>: View {
         if isWide {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 16) {
-                        Button {
-                            router.goBack()
-                        } label: {
-                            Label(router.section.title, systemImage: "arrow.left")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(Theme.primary)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .contentShape(Rectangle())
+                    if placesActionsBelowTitle {
+                        VStack(alignment: .leading, spacing: 16) {
+                            HStack(spacing: 16) {
+                                backButton
+                                ProductImage(data: image, size: 64)
+                                titleText
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            HStack(spacing: 8) { actions }
                         }
-                        .buttonStyle(.plain)
-                        Text(title)
-                            .font(.system(size: 24, weight: .bold))
-                            .foregroundStyle(Theme.text)
-                            .lineLimit(1)
-                        Spacer(minLength: 16)
-                        HStack(spacing: 8) { actions }
+                        .padding(.bottom, 24)
+                    } else {
+                        HStack(spacing: 16) {
+                            backButton
+                            titleText.lineLimit(1)
+                            Spacer(minLength: 16)
+                            HStack(spacing: 8) { actions }
+                        }
+                        .frame(minHeight: 36)
+                        .padding(.bottom, 24)
                     }
-                    .frame(minHeight: 36)
-                    .padding(.bottom, 24)
                     content
                 }
                 .padding(Theme.pagePadding)
@@ -335,8 +337,15 @@ struct DetailScreen<Actions: View, Content: View>: View {
             .navigationBarBackButtonHidden()
         } else {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) { content }
-                    .padding(Theme.compactPadding)
+                VStack(alignment: .leading, spacing: 0) {
+                    if image != nil {
+                        ProductImage(data: image, size: 140)
+                            .frame(maxWidth: .infinity)
+                            .padding(.bottom, 16)
+                    }
+                    content
+                }
+                .padding(Theme.compactPadding)
             }
             .background(Theme.background)
             .navigationTitle(title)
@@ -347,6 +356,26 @@ struct DetailScreen<Actions: View, Content: View>: View {
                 ToolbarItemGroup(placement: .primaryAction) { actions }
             }
         }
+    }
+
+    private var backButton: some View {
+        Button {
+            router.goBack()
+        } label: {
+            Label(router.section.title, systemImage: "arrow.left")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.primary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var titleText: some View {
+        Text(title)
+            .font(.system(size: 24, weight: .bold))
+            .foregroundStyle(Theme.text)
     }
 }
 

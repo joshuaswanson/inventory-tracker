@@ -22,7 +22,7 @@ private struct PurchaseExpiration: View {
     }
 }
 
-private struct TextLinkButton: View {
+struct TextLinkButton: View {
     let title: String
     var color: Color = Theme.text
     var weight: Font.Weight = .regular
@@ -46,6 +46,7 @@ struct PurchasesView: View {
     @Environment(Router.self) private var router
     @Environment(\.isWideLayout) private var isWide
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.openURL) private var openURL
     @State private var search = ""
     @State private var sort = SortState(key: PurchaseSortKey.date, ascending: false)
 
@@ -148,9 +149,12 @@ struct PurchasesView: View {
             DataColumn("Expires", sortKey: .expiration, weight: 0.7) { purchase in
                 PurchaseExpiration(expirationDate: purchase.expirationDate)
             },
-            DataColumn("", weight: 0.75) { purchase in
+            DataColumn("", weight: 1) { purchase in
                 HStack(spacing: 2) {
                     Spacer(minLength: 0)
+                    if let link = ProductLink.link(for: purchase) {
+                        RowIconButton(systemImage: "safari", label: "View on \(link.vendorName)") { openURL(link.url) }
+                    }
                     RowIconButton(systemImage: "pencil", label: "Edit") { router.sheet = .purchase(purchase, itemID: nil) }
                     RowIconButton(systemImage: "trash.fill", isDestructive: true, label: "Delete") { confirmDelete(purchase) }
                 }
@@ -183,6 +187,15 @@ struct PurchasesView: View {
             }
         }
         .contextMenu {
+            if let item = purchase.item {
+                Button("Go to Item", systemImage: "archivebox") { router.open(.item(item.id)) }
+            }
+            if let vendor = purchase.vendor {
+                Button("Go to Vendor", systemImage: "building.2") { router.open(.vendor(vendor.id)) }
+            }
+            if let link = ProductLink.link(for: purchase) {
+                Button("View on \(link.vendorName)", systemImage: "safari") { openURL(link.url) }
+            }
             Button("Edit", systemImage: "pencil") { router.sheet = .purchase(purchase, itemID: nil) }
             Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete(purchase) }
         }
