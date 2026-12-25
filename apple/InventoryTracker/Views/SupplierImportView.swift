@@ -285,7 +285,7 @@ struct SupplierImportView: View {
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .animation(.default, value: importingDetail)
-            Text("This can take a minute or two. You can keep using the rest of the app.")
+            Text("This can take a minute or two.")
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
