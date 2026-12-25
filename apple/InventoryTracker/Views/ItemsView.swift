@@ -184,7 +184,7 @@ struct ItemsView: View {
                     RowIconButton(systemImage: "trash.fill", isDestructive: true, label: "Delete") { confirmDelete(row.item) }
                 }
             },
-        ]
+        ].filter { $0.title != "Location" || items.contains { !$0.storageLocation.isEmpty } }
     }
 
     private func compactRow(_ row: ItemRow) -> some View {
