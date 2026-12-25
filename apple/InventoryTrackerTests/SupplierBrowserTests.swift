@@ -417,7 +417,7 @@ private let orderPage = """
         """
         let browser = SupplierBrowser(supplier: .frontier)
         try await browser.loadHTML(page, baseURL: URL(string: "https://store.example/"))
-        let lines = try await browser.collectFromService(knownOrders: ["FW100"])
+        let lines = try await browser.collectFromService(knownOrders: ["FW100"], knownProducts: ["1"])
         #expect(browser.ordersFound == 2)
         #expect(lines.count == 1)
         let first = try #require(lines.first)

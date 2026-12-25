@@ -307,22 +307,25 @@ struct CheckboxField: View {
 }
 
 nonisolated enum ItemSearch {
-    /// Every typed word has to appear in the name. Names that start with the text come first,
-    /// then names with a word that starts with it.
-    static func matches(_ query: String, in names: [(id: String, name: String)]) -> [String] {
+    /// Every typed word has to appear in the name, or the text has to start the product number.
+    /// Product numbers come first, then names that start with the text, then names with a word
+    /// that starts with it.
+    static func matches(_ query: String, in names: [(id: String, name: String)], numbers: [String: String] = [:]) -> [String] {
         let words = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return names.map(\.id) }
         let lowered = query.lowercased().trimmingCharacters(in: .whitespaces)
-        func rank(_ name: String) -> Int {
-            let name = name.lowercased()
-            if name.hasPrefix(lowered) { return 0 }
+        func hasNumber(_ id: String) -> Bool { numbers[id]?.lowercased().hasPrefix(lowered) == true }
+        func rank(_ entry: (id: String, name: String)) -> Int {
+            if hasNumber(entry.id) { return 0 }
+            let name = entry.name.lowercased()
+            if name.hasPrefix(lowered) { return 1 }
             let nameWords = name.split { !$0.isLetter && !$0.isNumber }
-            if nameWords.contains(where: { $0.hasPrefix(words[0]) }) { return 1 }
-            return 2
+            if nameWords.contains(where: { $0.hasPrefix(words[0]) }) { return 2 }
+            return 3
         }
         return names
-            .filter { entry in words.allSatisfy { entry.name.lowercased().contains($0) } }
-            .sorted { (rank($0.name), $0.name.lowercased()) < (rank($1.name), $1.name.lowercased()) }
+            .filter { entry in hasNumber(entry.id) || words.allSatisfy { entry.name.lowercased().contains($0) } }
+            .sorted { (rank($0), $0.name.lowercased()) < (rank($1), $1.name.lowercased()) }
             .map(\.id)
     }
 }
@@ -351,7 +354,8 @@ struct ItemSearchField: View {
     private var matches: [Item] {
         let search = query == selectedName ? "" : query
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
-        return ItemSearch.matches(search, in: items.map { (id: $0.id, name: $0.name) }).compactMap { byID[$0] }
+        let numbers = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0.productNumber) })
+        return ItemSearch.matches(search, in: items.map { (id: $0.id, name: $0.name) }, numbers: numbers).compactMap { byID[$0] }
     }
 
     var body: some View {

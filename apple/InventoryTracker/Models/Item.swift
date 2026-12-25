@@ -5,6 +5,7 @@ import SwiftData
 final class Item {
     var id: String = UUID().uuidString.lowercased()
     var name: String = ""
+    var productNumber: String = ""
     var unitRaw: String = UnitOfMeasure.each.rawValue
     var reorderLevel: Int = 10
     var isPerishable: Bool = false

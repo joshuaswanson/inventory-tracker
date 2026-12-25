@@ -379,6 +379,7 @@ nonisolated extension Supplier {
       return `${String(month).padStart(2, "0")}/${parts[1].padStart(2, "0")}/${parts[3]}`;
     };
     const lines = [];
+    const pages = new Map();
     let ordersFound = 0;
     let address = `${location.origin}/account.php?action=order_status`;
     for (let page = 0; page < 25 && address; page++) {
@@ -391,18 +392,26 @@ nonisolated extension Supplier {
         if (!link) continue;
         const orderNumber = absolute(link).searchParams.get("order_id");
         ordersFound += 1;
-        if (knownOrders.includes(orderNumber)) continue;
+        const isKnown = knownOrders.includes(orderNumber);
+        if (isKnown && knownProducts.length === 0) continue;
         const placed = [...row.querySelectorAll(".account-product-detail")].find((detail) => /Order Placed/i.test(detail.textContent));
         const order = await parse(absolute(link).href);
         for (const item of order.querySelectorAll(".account-listItem")) {
           const title = (item.querySelector(".account-product-title")?.textContent ?? "").replace(/\s+/g, " ").trim();
           const counted = title.match(/^(\d+)\s*[×x]\s*(.+)$/);
+          const name = counted ? counted[2] : title;
+          const picture = item.querySelector(".account-product-image")?.getAttribute("data-src") ?? "";
+          const productID = (picture.match(/\/products\/(\d+)\//) ?? [])[1];
+          const image = picture.replace(/\/stencil\/\d+x\d+\//, "/stencil/500x500/");
+          if (productID && (!isKnown || knownProducts.includes(name))) pages.set(name, { productID, image });
+          if (isKnown) continue;
           lines.push({
             date: toDate(placed?.querySelector("span")?.textContent ?? ""),
             vendor: "{vendor}",
             suborderNumber: orderNumber,
-            name: counted ? counted[2] : title,
+            name,
             manuCode: "",
+            imageURL: image,
             quantity: counted ? counted[1] : "1",
             unitPrice: (item.querySelector(".account-product-price")?.textContent ?? "").trim(),
             status: (row.querySelector(".account-orderStatus-label")?.textContent ?? "").trim(),
@@ -412,7 +421,27 @@ nonisolated extension Supplier {
       const next = list.querySelector(".pagination-item--next a");
       address = next ? absolute(next).href : null;
     }
-    return JSON.stringify({ ordersFound, lines });
+    const products = {};
+    const unread = [...pages].filter(([name]) => !(name in productNumbers));
+    for (let index = 0; index < unread.length; index += 8) {
+      await Promise.all(unread.slice(index, index + 8).map(async ([name, { productID, image }]) => {
+        const response = await fetch(`${location.origin}/products.php?productId=${productID}`, { credentials: "include" }).catch(() => null);
+        if (!response?.ok) {
+          products[name] = { image };
+          return;
+        }
+        const product = new DOMParser().parseFromString(await response.text(), "text/html");
+        const value = (label) => [...product.querySelectorAll("dt")].find((term) => label.test(term.textContent.trim()))?.nextElementSibling?.textContent.trim() || undefined;
+        const number = value(/^MPN/i) ?? value(/^SKU/i)?.replace(/^[A-Z]+-/, "");
+        const url = product.querySelector('link[rel="canonical"]')?.href ?? response.url;
+        products[name] = { number, url, image };
+      }));
+    }
+    for (const line of lines) {
+      line.productNumber = products[line.name]?.number ?? productNumbers[line.name] ?? "";
+      line.productURL = products[line.name]?.url ?? "";
+    }
+    return JSON.stringify({ ordersFound, lines, products });
     """#
 }
 
@@ -478,6 +507,10 @@ nonisolated extension Supplier {
     """#
 
     /// Submits the filled-in form once the person has passed the site's own check.
+    static let robotCheckScript = #"""
+    Boolean(document.querySelector('iframe[src*="recaptcha"], iframe[src*="hcaptcha"]'))
+    """#
+
     static let humanCheckScript = #"""
     (() => {
       const form = document.querySelector("form[data-inventory-submitted]");
@@ -649,8 +682,11 @@ nonisolated extension Supplier {
         if (!ordersLink) {
           return JSON.stringify({ signedOut: true, ordersFound: 0, lines: [] });
         }
-        const response = await fetch(ordersLink.href, { credentials: "include" });
-        const page = new DOMParser().parseFromString(await response.text(), "text/html");
+        const parse = async (address) => {
+          const response = await fetch(address, { credentials: "include" });
+          return new DOMParser().parseFromString(await response.text(), "text/html");
+        };
+        const page = await parse(ordersLink.href);
         const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
         const toDate = (text) => {
           const parts = text.match(/([A-Za-z]{3})[a-z]* (\d{1,2}), (\d{4})/);
@@ -658,7 +694,7 @@ nonisolated extension Supplier {
           return `${String(months.indexOf(parts[1].toLowerCase()) + 1).padStart(2, "0")}/${parts[2].padStart(2, "0")}/${parts[3]}`;
         };
         const lines = [];
-        const products = {};
+        const pages = new Map();
         const orders = [...page.querySelectorAll(".your-order")];
         for (const order of orders) {
           const cells = [...order.querySelectorAll(".order-box-header .row > div")].map((cell) => cell.textContent.replace(/\s+/g, " ").trim());
@@ -677,7 +713,7 @@ nonisolated extension Supplier {
             const price = details.querySelector(".product-price .special") ?? details.querySelector(".product-price");
             const manuCode = ((brand?.textContent ?? "").match(/Code:\s*(\S+)/) ?? [])[1] ?? "";
             const productURL = new URL(productLink.getAttribute("href"), location.origin).href;
-            if (manuCode) products[manuCode] = { url: productURL };
+            if (manuCode && (!isKnown || knownProducts.includes(manuCode))) pages.set(manuCode, productURL);
             if (isKnown) continue;
             lines.push({
               date,
@@ -692,6 +728,17 @@ nonisolated extension Supplier {
             });
           }
         }
+        const products = {};
+        const unread = [...pages].filter(([code]) => !(code in productNumbers));
+        for (let index = 0; index < unread.length; index += 8) {
+          await Promise.all(unread.slice(index, index + 8).map(async ([code, url]) => {
+            const product = await parse(url).catch(() => null);
+            const structured = [...(product?.querySelectorAll('script[type="application/ld+json"]') ?? [])].map((script) => script.textContent).join(" ");
+            const number = (structured.match(/"mpn"\s*:\s*"([^"]+)"/) ?? [])[1]?.trim();
+            products[code] = { number, url };
+          }));
+        }
+        for (const line of lines) line.productNumber = products[line.manuCode]?.number ?? productNumbers[line.manuCode] ?? line.manuCode;
         return JSON.stringify({ ordersFound: orders.length, lines, products });
         """#
     )
@@ -703,7 +750,7 @@ nonisolated extension Supplier {
         ordersURL: URL(string: "https://www.net32.com/account/orders")!,
         signInURL: URL(string: "https://www.net32.com/login")!,
         signInPath: "/login",
-        passwordFieldMarkup: "login_form__",
+        passwordFieldMarkup: "id=\"email-address\"",
         signInScript: signInScript(email: "#email-address", password: "#password"),
         submittedFormResetScript: passwordClearedScript,
         extractionScript: "",
@@ -712,15 +759,17 @@ nonisolated extension Supplier {
           const response = await fetch(address, { credentials: "include" });
           return { document: new DOMParser().parseFromString(await response.text(), "text/html"), address: response.url ?? "" };
         };
-        const text = (root, part) => (root.querySelector(`[class*="${part}"]`)?.textContent ?? "").replace(/\s+/g, " ").trim();
+        const part = (name) => `[class*="_${name}"]`;
+        const text = (root, name) => (root.querySelector(part(name))?.textContent ?? "").replace(/\s+/g, " ").trim();
         const lines = [];
+        const pages = new Map();
         let ordersFound = 0;
         for (let page = 1; page <= 40; page++) {
           const list = await parse(`${location.origin}/account/orders?pageNumber=${page}`);
-          if (/\/login/.test(list.address) || list.document.querySelector('[class*="login_form"]')) {
+          if (/\/login/.test(list.address) || list.document.querySelector("#email-address")) {
             return JSON.stringify({ signedOut: true, ordersFound: 0, lines: [] });
           }
-          const cards = [...list.document.querySelectorAll('[class*="ordersList_orderCard"]')];
+          const cards = [...list.document.querySelectorAll(part("orderCard"))];
           if (cards.length === 0) break;
           let unseen = 0;
           for (const card of cards) {
@@ -729,31 +778,55 @@ nonisolated extension Supplier {
             const address = new URL(link.getAttribute("href"), location.origin);
             const orderNumber = address.pathname.split("/").pop();
             ordersFound += 1;
-            if (knownOrders.includes(orderNumber)) continue;
-            unseen += 1;
+            const isKnown = knownOrders.includes(orderNumber);
+            if (isKnown && knownProducts.length === 0) continue;
+            if (!isKnown) unseen += 1;
             const summary = card.textContent.replace(/\s+/g, " ");
             const placed = (summary.match(/Placed On\s*(\d{2}\/\d{2}\/\d{4})/) ?? [])[1] ?? "";
             const status = (summary.match(/Status\s*([A-Za-z ]+?)\s*(\(|Shipped To)/) ?? [])[1] ?? "";
             const order = await parse(address.href);
-            for (const section of order.document.querySelectorAll('[class*="orderDetail_vendorSection"]')) {
-              const vendor = (section.querySelector('[class*="ordersList_fulfilledByName"] strong')?.textContent ?? "").trim();
-              for (const item of section.querySelectorAll('[class*="ordersList_lineItem"]')) {
+            for (const section of order.document.querySelectorAll(part("vendorSection"))) {
+              const vendor = (section.querySelector(`${part("fulfilledByName")} strong`)?.textContent ?? section.querySelector(part("fulfilledByName"))?.textContent ?? "").trim();
+              for (const item of section.querySelectorAll(part("lineItem"))) {
+                const name = text(item, "itemName");
+                const productLink = item.querySelector('a[href*="/ec/"]');
+                if (productLink && (!isKnown || knownProducts.includes(name))) {
+                  pages.set(name, new URL(productLink.getAttribute("href"), location.origin).href);
+                }
+                if (isKnown) continue;
                 lines.push({
                   date: placed,
                   vendor,
                   suborderNumber: orderNumber,
-                  name: text(item, "ordersList_itemName"),
+                  name,
                   manuCode: "",
-                  quantity: text(item, "ordersList_itemQty"),
-                  unitPrice: text(item, "ordersList_itemPrice"),
+                  productURL: productLink ? new URL(productLink.getAttribute("href"), location.origin).href : "",
+                  quantity: text(item, "itemQty"),
+                  unitPrice: text(item, "itemPrice"),
                   status,
                 });
               }
             }
           }
-          if (unseen === 0) break;
+          if (unseen === 0 && knownProducts.length === 0) break;
         }
-        return JSON.stringify({ ordersFound, lines });
+        const products = {};
+        const unread = [...pages].filter(([name]) => !(name in productNumbers));
+        for (let index = 0; index < unread.length; index += 8) {
+          await Promise.all(unread.slice(index, index + 8).map(async ([name, url]) => {
+            const product = (await parse(url).catch(() => null))?.document;
+            const label = [...(product?.querySelectorAll(part("label")) ?? [])].find((element) => /Manufacturer Code/i.test(element.textContent));
+            const number = label?.nextElementSibling?.textContent.trim() || undefined;
+            const structured = [...(product?.querySelectorAll('script[type="application/ld+json"]') ?? [])].map((script) => script.textContent).join(" ");
+            const image = (structured.match(/"image"\s*:\s*\[?\s*"([^"]+)"/) ?? [])[1];
+            products[name] = { number, url, image };
+          }));
+        }
+        for (const line of lines) {
+          line.productNumber = products[line.name]?.number ?? productNumbers[line.name] ?? "";
+          line.imageURL = products[line.name]?.image ?? "";
+        }
+        return JSON.stringify({ ordersFound, lines, products });
         """#
     )
 }
@@ -774,6 +847,16 @@ nonisolated enum SupplierSettings {
     /// Orders already read, credits and returns included, by order number, with the day each was placed.
     static func checkedOrders(for supplier: Supplier, in defaults: UserDefaults = .standard) -> [String: String] {
         defaults.dictionary(forKey: "supplierCheckedOrders.\(supplier.id)") as? [String: String] ?? [:]
+    }
+
+    /// Catalog numbers whose product page has been read, so it need not be read again.
+    static func readProducts(for supplier: Supplier, in defaults: UserDefaults = .standard) -> Set<String> {
+        Set(defaults.stringArray(forKey: "supplierReadProducts.\(supplier.id)") ?? [])
+    }
+
+    static func addReadProducts(_ codes: some Sequence<String>, for supplier: Supplier, in defaults: UserDefaults = .standard) {
+        let read = readProducts(for: supplier, in: defaults).union(codes)
+        defaults.set(read.sorted(), forKey: "supplierReadProducts.\(supplier.id)")
     }
 
     static func addCheckedOrders(_ orders: [CheckedOrder], for supplier: Supplier, in defaults: UserDefaults = .standard) {

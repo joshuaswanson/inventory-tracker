@@ -3,9 +3,11 @@ import SwiftUI
 
 struct ItemFormView: View {
     private let item: Item?
+    @Query private var items: [Item]
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
+    @State private var productNumber: String
     @State private var unit: UnitOfMeasure
     @State private var reorderLevel: String
     @State private var isPerishable: Bool
@@ -16,6 +18,7 @@ struct ItemFormView: View {
     init(item: Item?) {
         self.item = item
         _name = State(initialValue: item?.name ?? "")
+        _productNumber = State(initialValue: item?.productNumber ?? "")
         _unit = State(initialValue: item?.unit ?? .each)
         _reorderLevel = State(initialValue: "\(item?.reorderLevel ?? 10)")
         _isPerishable = State(initialValue: item?.isPerishable ?? false)
@@ -24,14 +27,22 @@ struct ItemFormView: View {
     }
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var trimmedNumber: String { productNumber.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var numberError: String? {
+        ProductNumbers.owner(of: trimmedNumber, among: items, excluding: item).map { "\($0.name) already has this product number." }
+    }
 
     var body: some View {
         FormSheet(
             title: item == nil ? "New Item" : "Edit Item",
-            canSave: !trimmedName.isEmpty,
-            errorMessage: errorMessage,
+            canSave: !trimmedName.isEmpty && numberError == nil,
+            errorMessage: numberError ?? errorMessage,
             onSave: save
         ) {
+            LabeledField(title: "Product Number") {
+                ThemedTextField("e.g. 41258", text: $productNumber)
+            }
             LabeledField(title: "Name", isRequired: true) {
                 ThemedTextField("e.g. Composite Resin", text: $name)
             }
@@ -58,6 +69,7 @@ struct ItemFormView: View {
     private func save() {
         let target = item ?? Item(name: trimmedName)
         target.name = trimmedName
+        target.productNumber = trimmedNumber
         target.unit = unit
         target.reorderLevel = Int(reorderLevel.trimmingCharacters(in: .whitespaces)) ?? 0
         target.isPerishable = isPerishable

@@ -228,6 +228,9 @@ struct ItemDetailView: View {
     private func details(_ item: Item, metrics: ItemMetrics) -> some View {
         DetailSection(title: "Details") {
             VStack(spacing: 0) {
+                if !item.productNumber.isEmpty {
+                    InfoRow("Product Number", value: item.productNumber)
+                }
                 InfoRow("Unit", value: item.unit.label)
                 InfoRow("Perishable", value: item.isPerishable ? "Yes" : "No", showsDivider: !item.storageLocation.isEmpty || metrics.nextExpiration != nil)
                 if !item.storageLocation.isEmpty {

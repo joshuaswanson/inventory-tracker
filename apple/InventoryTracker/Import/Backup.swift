@@ -15,6 +15,7 @@ nonisolated struct BackupItem: Codable {
     var otherNames: String?
     var absorbed: String?
     var imageURL: String?
+    var productNumber: String?
 }
 
 nonisolated struct BackupVendor: Codable {
@@ -153,6 +154,7 @@ enum BackupMerge {
             target.otherNamesText = source.otherNames ?? target.otherNamesText
             target.absorbedJSON = source.absorbed ?? target.absorbedJSON
             target.imageURL = source.imageURL ?? target.imageURL
+            target.productNumber = source.productNumber ?? target.productNumber
             if items[source.id] == nil { context.insert(target) }
             items[source.id] = target
         }
@@ -220,7 +222,7 @@ enum BackupMerge {
     static func export(from context: ModelContext) throws -> Backup {
         Backup(
             items: try context.fetch(FetchDescriptor<Item>(sortBy: [SortDescriptor(\.id)])).map {
-                BackupItem(id: $0.id, name: $0.name, unit: $0.unitRaw, reorderLevel: $0.reorderLevel, isPerishable: $0.isPerishable, storageLocation: $0.storageLocation, notes: $0.notes, createdAt: $0.createdAt, otherNames: $0.otherNamesText.isEmpty ? nil : $0.otherNamesText, absorbed: $0.absorbedJSON.isEmpty ? nil : $0.absorbedJSON, imageURL: $0.imageURL.isEmpty ? nil : $0.imageURL)
+                BackupItem(id: $0.id, name: $0.name, unit: $0.unitRaw, reorderLevel: $0.reorderLevel, isPerishable: $0.isPerishable, storageLocation: $0.storageLocation, notes: $0.notes, createdAt: $0.createdAt, otherNames: $0.otherNamesText.isEmpty ? nil : $0.otherNamesText, absorbed: $0.absorbedJSON.isEmpty ? nil : $0.absorbedJSON, imageURL: $0.imageURL.isEmpty ? nil : $0.imageURL, productNumber: $0.productNumber.isEmpty ? nil : $0.productNumber)
             },
             vendors: try context.fetch(FetchDescriptor<Vendor>(sortBy: [SortDescriptor(\.id)])).map {
                 BackupVendor(id: $0.id, name: $0.name, contactName: $0.contactName, phone: $0.phone, email: $0.email, address: $0.address, notes: $0.notes, createdAt: $0.createdAt, otherNames: $0.otherNamesText.isEmpty ? nil : $0.otherNamesText, absorbed: $0.absorbedJSON.isEmpty ? nil : $0.absorbedJSON)

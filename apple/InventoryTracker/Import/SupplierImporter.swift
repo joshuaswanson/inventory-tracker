@@ -16,14 +16,17 @@ enum SupplierImporter {
         let recheckingSince = Day.offset(Day.today, by: -recheckDays)
         let checkedEarlier = SupplierSettings.checkedOrders(for: supplier).filter { $0.value < recheckingSince }.keys
         let knownOrders = ImportWarning.knownOrders(from: supplier, in: context, recheckingSince: recheckingSince).union(checkedEarlier)
+        let readProducts = SupplierSettings.readProducts(for: supplier)
+        let unreadProducts = OrderMerge.productsNeedingDetails(from: supplier, in: context, read: readProducts)
         let lines = try await browser.collectOrders(
             knownOrders: knownOrders,
-            knownProducts: OrderMerge.productsNeedingDetails(from: supplier, in: context),
-            productNumbers: OrderMerge.knownProductNumbers(from: supplier, in: context)
+            knownProducts: unreadProducts,
+            productNumbers: OrderMerge.knownProductNumbers(from: supplier, in: context, read: readProducts)
         )
         let previouslyImported = ImportWarning.previouslyImported(from: supplier, in: context)
         let summary = try OrderMerge.merge(lines, from: supplier, into: context)
-        try OrderMerge.updateProducts(browser.products, from: supplier, in: context)
+        let renumbered = try OrderMerge.updateProducts(browser.products, from: supplier, in: context)
+        try ProductNumbers.combineShared(involving: renumbered, in: context)
         if supplier.everyProductHasACode {
             try OrderMerge.removePurchasesWithoutACode(from: supplier, in: context)
         }
@@ -35,6 +38,7 @@ enum SupplierImporter {
         if warning == nil {
             SupplierSettings.setLastImport(Date(), for: supplier)
             SupplierSettings.addCheckedOrders(browser.checkedOrders, for: supplier)
+            SupplierSettings.addReadProducts(unreadProducts.union(browser.products.keys), for: supplier)
         }
         return SupplierImportResult(summary: summary, warning: warning)
     }

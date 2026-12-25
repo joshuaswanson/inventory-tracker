@@ -225,6 +225,11 @@ private func sampleBackup() -> Backup {
         #expect(ItemSearch.matches("syringe", in: names).isEmpty)
         #expect(ItemSearch.matches("  ", in: names) == ["1", "2", "3", "4"])
     }
+
+    @Test func productNumbersAreSearchedFirst() {
+        #expect(ItemSearch.matches("3660", in: names, numbers: ["2": "3660CBM"]) == ["2"])
+        #expect(ItemSearch.matches("glo", in: names, numbers: ["3": "GLO-1"]) == ["3", "4", "1"])
+    }
 }
 
 @Suite struct OrderPagingTests {
@@ -291,7 +296,7 @@ private func sampleBackup() -> Backup {
         let context = ModelContext(try InventoryStore.makeContainer(inMemory: true))
         var raw = rawLine(manuCode: "4394-863")
         try OrderMerge.merge([OrderLine(raw: raw)], from: .benco, into: context)
-        #expect(OrderMerge.productsNeedingDetails(from: .benco, in: context) == ["4394-863"])
+        #expect(OrderMerge.productsNeedingDetails(from: .benco, in: context, read: []) == ["4394-863"])
 
         let product = ProductInfo(number: "41258", url: "https://example.com/p/4394-863", image: "https://example.com/i.png")
         try OrderMerge.updateProducts(["4394-863": product], from: .benco, in: context)
@@ -302,8 +307,43 @@ private func sampleBackup() -> Backup {
         #expect(purchase.productNumber == "41258")
         #expect(purchase.productURL == "https://example.com/p/4394-863")
         #expect(purchase.item?.imageURL == "https://example.com/i.png")
+        #expect(purchase.item?.productNumber == "41258")
         #expect(purchase.sourceId == "benco:S-100:4394-863")
-        #expect(OrderMerge.productsNeedingDetails(from: .benco, in: context).isEmpty)
+        #expect(OrderMerge.productsNeedingDetails(from: .benco, in: context, read: ["4394-863"]).isEmpty)
+        #expect(OrderMerge.knownProductNumbers(from: .benco, in: context, read: ["4394-863"]) == ["4394-863": "41258"])
+    }
+
+    @Test func productNumberFoundLaterIsGivenToTheItem() throws {
+        let context = ModelContext(try InventoryStore.makeContainer(inMemory: true))
+        try OrderMerge.merge([OrderLine(raw: rawLine(name: "Lab Coats", manuCode: ""))], from: .net32, into: context)
+        let item = try #require(try context.fetch(FetchDescriptor<Item>()).first)
+        #expect(item.productNumber.isEmpty)
+        let renumbered = try OrderMerge.updateProducts(["Lab Coats": ProductInfo(number: "3660CBM")], from: .net32, in: context)
+        #expect(item.productNumber == "3660CBM")
+        #expect(renumbered == [item.id])
+    }
+
+    @Test func aNumberSignInTheNameIsKeptInTheSupplierCode() throws {
+        let context = ModelContext(try InventoryStore.makeContainer(inMemory: true))
+        let bands = OrderLine(raw: rawLine(name: "Tofflemire type #13 Bands", manuCode: ""))
+        try OrderMerge.merge([bands, bands], from: .net32, into: context)
+        let codes = try context.fetch(FetchDescriptor<Purchase>()).compactMap { OrderMerge.supplierCode(of: $0, from: .net32) }
+        #expect(codes == ["Tofflemire type #13 Bands", "Tofflemire type #13 Bands"])
+    }
+
+    @Test func linesWithTheSameProductNumberGoToOneItem() throws {
+        let context = ModelContext(try InventoryStore.makeContainer(inMemory: true))
+        var first = rawLine(name: "3M Scotchbond Universal", manuCode: "4394-863")
+        first.productNumber = "41258"
+        var second = rawLine(name: "Scotchbond Universal Adhesive Refill", manuCode: "")
+        second.suborderNumber = "#S-200"
+        second.productNumber = "41258"
+        try OrderMerge.merge([OrderLine(raw: first)], from: .benco, into: context)
+        try OrderMerge.merge([OrderLine(raw: second)], from: .net32, into: context)
+        let items = try context.fetch(FetchDescriptor<Item>())
+        #expect(items.count == 1)
+        #expect(items.first?.productNumber == "41258")
+        #expect(items.first?.purchases?.count == 2)
     }
 
     @Test func mailersAreRemovedWithTheirItem() throws {
@@ -499,5 +539,29 @@ private func sampleBackup() -> Backup {
         #expect(metrics.currentInventory == 8)
         #expect(metrics.bestPriceVendor == "Acme")
         #expect(metrics.daysUntilExpiration == 92)
+    }
+}
+
+@Suite struct ProductNumberTests {
+    @Test func itemsSharingANumberAreCombinedOnceAndEmptyNumbersAreFilled() throws {
+        let context = ModelContext(try InventoryStore.makeContainer(inMemory: true))
+        let first = rawLine(name: "Fuji II LC Capsules", manuCode: "425020")
+        var second = rawLine(name: "GC Fuji II LC Capsule Refill", manuCode: "")
+        second.suborderNumber = "#S-200"
+        try OrderMerge.merge([OrderLine(raw: first)], from: .benco, into: context)
+        try OrderMerge.merge([OrderLine(raw: second)], from: .net32, into: context)
+        let renamed = try #require(try context.fetch(FetchDescriptor<Item>()).first { $0.name == "GC Fuji II LC Capsule Refill" })
+        renamed.purchases?.first?.productNumber = "425020"
+        for item in try context.fetch(FetchDescriptor<Item>()) { item.productNumber = "" }
+
+        let defaults = try #require(UserDefaults(suiteName: "productNumbers.\(UUID())"))
+        try ProductNumbers.assign(in: context, defaults: defaults)
+        let items = try context.fetch(FetchDescriptor<Item>())
+        #expect(items.count == 1)
+        #expect(items.first?.productNumber == "425020")
+        #expect(items.first?.purchases?.count == 2)
+        #expect(ProductNumbers.owner(of: " 425020 ", among: items)?.id == items.first?.id)
+        #expect(ProductNumbers.owner(of: "425020", among: items, excluding: items.first) == nil)
+        #expect(ProductNumbers.key("01-A1400") == ProductNumbers.key("01a1400"))
     }
 }

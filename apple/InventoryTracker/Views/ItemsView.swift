@@ -45,7 +45,7 @@ struct ItemRow: Identifiable {
 }
 
 private enum ItemSortKey {
-    case name, stock, reorder, status, location, price
+    case number, name, stock, reorder, status, location, price
 }
 
 struct ItemsView: View {
@@ -53,7 +53,7 @@ struct ItemsView: View {
     @Environment(Router.self) private var router
     @Environment(\.isWideLayout) private var isWide
     @State private var search = ""
-    @State private var sort = SortState(key: ItemSortKey.name)
+    @State private var sort = SortState(key: ItemSortKey.number)
 
     var body: some View {
         @Bindable var router = router
@@ -106,6 +106,7 @@ struct ItemsView: View {
         return all
             .filter { row in
                 query.isEmpty
+                    || row.item.productNumber.lowercased().contains(query)
                     || row.item.name.lowercased().contains(query)
                     || row.item.storageLocation.lowercased().contains(query)
             }
@@ -116,6 +117,12 @@ struct ItemsView: View {
     private func isOrdered(_ first: ItemRow, _ second: ItemRow) -> Bool {
         let ascending = sort.ascending
         switch sort.key {
+        case .number:
+            let firstNumber = first.item.productNumber, secondNumber = second.item.productNumber
+            if firstNumber.isEmpty != secondNumber.isEmpty { return secondNumber.isEmpty }
+            if firstNumber.isEmpty { return orderedText(first.item.name, second.item.name, ascending: true) }
+            let result = firstNumber.localizedStandardCompare(secondNumber)
+            return ascending ? result == .orderedAscending : result == .orderedDescending
         case .name:
             return orderedText(first.item.name, second.item.name, ascending: ascending)
         case .stock:
@@ -133,6 +140,12 @@ struct ItemsView: View {
 
     private var columns: [DataColumn<ItemRow, ItemSortKey>] {
         [
+            DataColumn("Product #", sortKey: .number, weight: 1.1) { row in
+                Text(row.item.productNumber.isEmpty ? Format.missing : row.item.productNumber)
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundStyle(row.item.productNumber.isEmpty ? Theme.textSecondary : Theme.text)
+                    .lineLimit(1)
+            },
             DataColumn("Name", sortKey: .name, weight: 3.4) { row in
                 HStack(spacing: 10) {
                     ProductThumbnail(data: row.item.imageData, size: 30)
@@ -181,10 +194,17 @@ struct ItemsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
                     ProductThumbnail(data: row.item.imageData, size: 36)
-                    Text(row.item.name)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Theme.text)
-                        .multilineTextAlignment(.leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if !row.item.productNumber.isEmpty {
+                            Text(row.item.productNumber)
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        Text(row.item.name)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                            .multilineTextAlignment(.leading)
+                    }
                 }
                 StockBar(
                     stock: row.metrics.currentInventory,

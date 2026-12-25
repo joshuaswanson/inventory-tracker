@@ -191,7 +191,11 @@ enum OrderMerge {
     static func merge(_ lines: [OrderLine], from supplier: Supplier, into context: ModelContext, today: String = Day.today) throws -> OrderImportSummary {
         var summary = OrderImportSummary()
         var occurrences: [String: Int] = [:]
-        var itemsByName = Dictionary(try context.fetch(FetchDescriptor<Item>()).flatMap { item in ([item.name] + item.otherNames).map { ($0.lowercased(), item) } }) { first, _ in first }
+        let allItems = try context.fetch(FetchDescriptor<Item>())
+        var itemsByName = Dictionary(allItems.flatMap { item in ([item.name] + item.otherNames).map { ($0.lowercased(), item) } }) { first, _ in first }
+        var itemsByNumber = Dictionary(allItems.flatMap { item in
+            ([item.productNumber] + (item.purchases ?? []).map(\.productNumber)).map { (ProductNumbers.key($0), item) }
+        }.filter { !$0.0.isEmpty }) { first, _ in first }
         var vendorsByName = Dictionary(try context.fetch(FetchDescriptor<Vendor>()).flatMap { vendor in ([vendor.name] + vendor.otherNames).map { ($0.lowercased(), vendor) } }) { first, _ in first }
         var purchasesBySource = Dictionary(try context.fetch(FetchDescriptor<Purchase>()).compactMap { purchase in purchase.sourceId.map { ($0, purchase) } }) { first, _ in first }
 
@@ -221,8 +225,14 @@ enum OrderMerge {
             }
 
             let item: Item
-            if let existing = itemsByName[line.name.lowercased()] {
+            let number = ProductNumbers.key(line.productNumber)
+            if !number.isEmpty, let existing = itemsByNumber[number] {
                 item = existing
+            } else if let existing = itemsByName[line.name.lowercased()] {
+                item = existing
+                if item.productNumber.isEmpty, !number.isEmpty {
+                    item.productNumber = line.productNumber
+                }
             } else {
                 item = Item(
                     name: line.name,
@@ -230,12 +240,14 @@ enum OrderMerge {
                     reorderLevel: importedReorderLevel,
                     createdAt: today
                 )
+                item.productNumber = line.productNumber
                 context.insert(item)
                 itemsByName[line.name.lowercased()] = item
                 summary.newItems += 1
                 summary.newItemIDs.append(item.id)
             }
 
+            if !number.isEmpty { itemsByNumber[number] = itemsByNumber[number] ?? item }
             let purchase = Purchase(date: date, item: nil, quantity: quantity, pricePerUnit: unitPrice)
             context.insert(purchase)
             purchase.item = item
@@ -273,16 +285,22 @@ enum OrderMerge {
         guard let source = purchase.sourceId, source.hasPrefix("\(supplier.id):") else { return nil }
         let parts = source.dropFirst(supplier.id.count + 1).split(separator: ":", maxSplits: 1)
         guard parts.count == 2 else { return nil }
-        return String(parts[1].split(separator: "#").first ?? parts[1])
+        return withoutRepeatMarker(String(parts[1]))
+    }
+
+    /// Repeat lines get "#2", "#3" appended right after the code; a "#" after a space belongs to the name.
+    private static func withoutRepeatMarker(_ code: String) -> String {
+        guard let marker = code.lastIndex(of: "#"), marker > code.startIndex,
+              code[code.index(before: marker)] != " ",
+              code[code.index(after: marker)...].allSatisfy(\.isNumber),
+              code.index(after: marker) < code.endIndex else { return code }
+        return String(code[..<marker])
     }
 
     /// Catalog numbers of earlier purchases whose product page has not been read yet.
-    static func productsNeedingDetails(from supplier: Supplier, in context: ModelContext) -> Set<String> {
+    static func productsNeedingDetails(from supplier: Supplier, in context: ModelContext, read: Set<String>) -> Set<String> {
         let purchases = (try? context.fetch(FetchDescriptor<Purchase>())) ?? []
-        return Set(purchases.compactMap { purchase in
-            guard let code = supplierCode(of: purchase, from: supplier) else { return nil }
-            return purchase.productURL.isEmpty ? code : nil
-        })
+        return Set(purchases.compactMap { supplierCode(of: $0, from: supplier) }).subtracting(read)
     }
 
     /// Removes purchases saved without a product code, whose source ID ends in the line's name.
@@ -295,17 +313,21 @@ enum OrderMerge {
     }
 
     /// Manufacturer's numbers already read from product pages, by catalog number.
-    static func knownProductNumbers(from supplier: Supplier, in context: ModelContext) -> [String: String] {
+    static func knownProductNumbers(from supplier: Supplier, in context: ModelContext, read: Set<String>) -> [String: String] {
         let purchases = (try? context.fetch(FetchDescriptor<Purchase>())) ?? []
         var numbers: [String: String] = [:]
-        for purchase in purchases where !purchase.productURL.isEmpty {
-            if let code = supplierCode(of: purchase, from: supplier) { numbers[code] = purchase.productNumber }
+        for purchase in purchases {
+            if let code = supplierCode(of: purchase, from: supplier), read.contains(code) { numbers[code] = purchase.productNumber }
         }
         return numbers
     }
 
-    static func updateProducts(_ products: [String: ProductInfo], from supplier: Supplier, in context: ModelContext) throws {
-        guard !products.isEmpty else { return }
+    /// Fills in what product pages said about earlier purchases and returns the items whose
+    /// product number changed.
+    @discardableResult
+    static func updateProducts(_ products: [String: ProductInfo], from supplier: Supplier, in context: ModelContext) throws -> Set<String> {
+        guard !products.isEmpty else { return [] }
+        var renumbered: Set<String> = []
         var mailers: [Purchase] = []
         for purchase in try context.fetch(FetchDescriptor<Purchase>()) {
             guard let code = supplierCode(of: purchase, from: supplier), let product = products[code] else { continue }
@@ -313,10 +335,17 @@ enum OrderMerge {
                 mailers.append(purchase)
                 continue
             }
-            if let number = product.number, purchase.productNumber == code { purchase.productNumber = number }
+            if let number = product.number, purchase.productNumber.isEmpty || purchase.productNumber == code {
+                if let item = purchase.item, item.productNumber.isEmpty || item.productNumber == purchase.productNumber || item.productNumber == code {
+                    if item.productNumber != number { renumbered.insert(item.id) }
+                    item.productNumber = number
+                }
+                purchase.productNumber = number
+            }
             fillProductDetails(of: purchase, url: product.url ?? "", image: product.image ?? "")
         }
         try remove(mailers, in: context)
         try context.save()
+        return renumbered
     }
 }

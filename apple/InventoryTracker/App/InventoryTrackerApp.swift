@@ -18,6 +18,8 @@ struct InventoryTrackerApp: App {
     private let store = Result { try InventoryStore.makeContainer() }
 
     private static func keepUp(_ context: ModelContext) async {
+        AutoBackup.run(context: context)
+        try? ProductNumbers.assign(in: context)
         while !Task.isCancelled {
             AutoBackup.run(context: context)
             await Reminders.reschedule(context: context)
