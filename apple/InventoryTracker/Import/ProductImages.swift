@@ -4,10 +4,12 @@ import SwiftUI
 
 enum ProductImages {
     nonisolated private static let largestImage = 5_000_000
+    /// Suppliers send a blank placeholder of a few dozen bytes when they have no picture.
+    private static let smallestImage = 1_000
 
     /// Downloads pictures for items that have a picture address from a supplier but no picture yet.
     static func downloadMissing(in context: ModelContext) async {
-        let items = ((try? context.fetch(FetchDescriptor<Item>())) ?? []).filter { $0.imageData == nil && !$0.imageURL.isEmpty }
+        let items = ((try? context.fetch(FetchDescriptor<Item>())) ?? []).filter { ($0.imageData?.count ?? 0) < smallestImage && !$0.imageURL.isEmpty }
         guard !items.isEmpty else { return }
         await withTaskGroup(of: (String, Data?).self) { group in
             for (id, address) in items.map({ ($0.id, $0.imageURL) }) {
@@ -15,7 +17,7 @@ enum ProductImages {
             }
             let itemsByID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
             for await (id, data) in group {
-                if let data { itemsByID[id]?.imageData = data }
+                itemsByID[id]?.imageData = data
             }
         }
         try? context.save()
@@ -26,7 +28,7 @@ enum ProductImages {
               let (data, response) = try? await URLSession.shared.data(from: url),
               (response as? HTTPURLResponse)?.statusCode == 200,
               data.count < largestImage,
-              PlatformImage(data: data) != nil else { return nil }
+              let image = PlatformImage(data: data), image.size.width >= 32 else { return nil }
         return data
     }
 }

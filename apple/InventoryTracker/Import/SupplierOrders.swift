@@ -277,7 +277,7 @@ enum OrderMerge {
 
     private static func fillProductDetails(of purchase: Purchase, url: String, image: String) {
         if purchase.productURL.isEmpty { purchase.productURL = url }
-        if let item = purchase.item, item.imageURL.isEmpty { item.imageURL = image }
+        if let item = purchase.item, !image.isEmpty, item.imageURL.isEmpty || (item.imageData?.count ?? 0) < 1_000 { item.imageURL = image }
     }
 
     /// The supplier's catalog number for an imported purchase, read from the end of its source ID.
