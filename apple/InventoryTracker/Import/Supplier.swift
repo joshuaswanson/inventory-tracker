@@ -403,7 +403,7 @@ nonisolated extension Supplier {
           const picture = item.querySelector(".account-product-image")?.getAttribute("data-src") ?? "";
           const productID = (picture.match(/\/products\/(\d+)\//) ?? [])[1];
           const image = picture.replace(/\/stencil\/\d+x\d+\//, "/stencil/500x500/");
-          if (productID && (!isKnown || knownProducts.includes(name))) pages.set(name, { productID, image });
+          if (!isKnown || knownProducts.includes(name)) pages.set(name, { productID, image });
           if (isKnown) continue;
           lines.push({
             date: toDate(placed?.querySelector("span")?.textContent ?? ""),
@@ -425,19 +425,28 @@ nonisolated extension Supplier {
     const unread = [...pages].filter(([name]) => !(name in productNumbers));
     for (let index = 0; index < unread.length; index += 8) {
       await Promise.all(unread.slice(index, index + 8).map(async ([name, { productID, image }]) => {
-        const response = await fetch(`${location.origin}/products.php?productId=${productID}`, { credentials: "include" }).catch(() => null);
-        if (!response?.ok) {
-          products[name] = { image };
+        const open = (address) => fetch(address, { credentials: "include" }).then((response) => (response.ok ? response : null)).catch(() => null);
+        let response = productID ? await open(`${location.origin}/products.php?productId=${productID}`) : null;
+        if (!response) {
+          const results = await parse(`${location.origin}/search.php?search_query=${encodeURIComponent(name)}`).catch(() => null);
+          const plain = (text) => text.replace(/\s+/g, " ").trim().toLowerCase();
+          const match = [...(results?.querySelectorAll(".card-title a") ?? [])].find((link) => plain(link.textContent) === plain(name));
+          if (match) response = await open(new URL(match.getAttribute("href"), location.origin).href);
+        }
+        if (!response) {
+          products[name] = { image: image || undefined };
           return;
         }
         const product = new DOMParser().parseFromString(await response.text(), "text/html");
         const value = (label) => [...product.querySelectorAll("dt")].find((term) => label.test(term.textContent.trim()))?.nextElementSibling?.textContent.trim() || undefined;
         const number = value(/^MPN/i) ?? value(/^SKU/i)?.replace(/^[A-Z]+-/, "");
         const url = product.querySelector('link[rel="canonical"]')?.href ?? response.url;
-        products[name] = { number, url, image };
+        const picture = product.querySelector('meta[property="og:image"]')?.content;
+        products[name] = { number, url, image: image || picture };
       }));
     }
     for (const line of lines) {
+      line.imageURL = line.imageURL || products[line.name]?.image || "";
       line.productNumber = products[line.name]?.number ?? productNumbers[line.name] ?? "";
       line.productURL = products[line.name]?.url ?? "";
     }

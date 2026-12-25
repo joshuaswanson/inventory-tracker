@@ -38,7 +38,7 @@ enum SupplierImporter {
         if warning == nil {
             SupplierSettings.setLastImport(Date(), for: supplier)
             SupplierSettings.addCheckedOrders(browser.checkedOrders, for: supplier)
-            SupplierSettings.addReadProducts(unreadProducts.union(browser.products.keys), for: supplier)
+            SupplierSettings.addReadProducts(browser.products.filter { $0.value.number != nil || $0.value.isMailer == true }.keys, for: supplier)
         }
         return SupplierImportResult(summary: summary, warning: warning)
     }
