@@ -132,14 +132,25 @@ final class SupplierBrowser: NSObject, WKNavigationDelegate {
     }
 
     private func waitForSubmissionToSettle(loadsBeforeSubmit: Int) async throws {
-        for _ in 0..<Self.signInPolls {
+        if try await submissionSettles(loadsBeforeSubmit: loadsBeforeSubmit, polls: Self.signInPolls) { return }
+        guard (try? await webView.evaluateJavaScript(Supplier.robotCheckScript, in: nil, contentWorld: .defaultClient) as? Bool) == true else {
+            throw ImportFailure.noResponse
+        }
+        page = .challenge
+        defer { if page == .challenge { page = .loading } }
+        if try await submissionSettles(loadsBeforeSubmit: loadsBeforeSubmit, polls: Self.humanCheckPolls * 2) { return }
+        throw ImportFailure.challenge
+    }
+
+    private func submissionSettles(loadsBeforeSubmit: Int, polls: Int) async throws -> Bool {
+        for _ in 0..<polls {
             try await Task.sleep(for: .milliseconds(250))
             if webView.isLoading { continue }
             let leftSignIn = !(webView.url?.absoluteString.contains(supplier.signInPath) ?? true)
             let wasReset = try await submittedFormWasReset()
-            if finishedLoads != loadsBeforeSubmit || leftSignIn || wasReset { return }
+            if finishedLoads != loadsBeforeSubmit || leftSignIn || wasReset { return true }
         }
-        throw ImportFailure.noResponse
+        return false
     }
 
     /// The site changes pages with Turbo, so the page showing after a submit proves nothing.
