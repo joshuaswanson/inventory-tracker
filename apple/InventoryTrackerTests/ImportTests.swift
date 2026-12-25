@@ -564,4 +564,19 @@ private func sampleBackup() -> Backup {
         #expect(ProductNumbers.owner(of: "425020", among: items, excluding: items.first) == nil)
         #expect(ProductNumbers.key("01-A1400") == ProductNumbers.key("01a1400"))
     }
+
+    @Test func purchasesUnderDifferentNumbersBecomeTheirOwnItems() throws {
+        let context = ModelContext(try InventoryStore.makeContainer(inMemory: true))
+        let item = Item(name: "Easy Match Capsules")
+        context.insert(item)
+        for number in ["6110N", "6110N", "6110B"] {
+            context.insert(Purchase(date: "2026-10-06", item: item, quantity: 1, pricePerUnit: 1, productNumber: number))
+        }
+        let defaults = try #require(UserDefaults(suiteName: "productNumbers.\(UUID())"))
+        try ProductNumbers.assign(in: context, defaults: defaults)
+        let items = try context.fetch(FetchDescriptor<Item>()).sorted { $0.name < $1.name }
+        #expect(items.map(\.name) == ["Easy Match Capsules", "Easy Match Capsules 6110B"])
+        #expect(items.map(\.productNumber) == ["6110N", "6110B"])
+        #expect(items.map { $0.purchases?.count ?? 0 } == [2, 1])
+    }
 }

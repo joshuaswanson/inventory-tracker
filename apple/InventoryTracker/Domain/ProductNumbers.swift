@@ -4,6 +4,7 @@ import SwiftData
 /// An item's product number identifies it: two items never share one.
 enum ProductNumbers {
     private static let combinedKey = "productNumbersCombinedIgnoringPunctuation"
+    private static let splitKey = "productNumbersSplit"
 
     /// Suppliers write the same number with or without dashes, dots and spaces.
     static func key(_ number: String) -> String {
@@ -24,6 +25,10 @@ enum ProductNumbers {
         if !defaults.bool(forKey: combinedKey) {
             try combine(items, involving: nil, in: context)
             defaults.set(true, forKey: combinedKey)
+        }
+        if !defaults.bool(forKey: splitKey) {
+            try splitMixedNumbers(try context.fetch(FetchDescriptor<Item>()), in: context)
+            defaults.set(true, forKey: splitKey)
         }
         let remaining = try context.fetch(FetchDescriptor<Item>())
         var taken = Set(remaining.map { key($0.productNumber) }.filter { !$0.isEmpty })
@@ -51,6 +56,34 @@ enum ProductNumbers {
             try DuplicateCombiner.combine(group, into: keeper, in: context)
             keeper.productNumber = number
         }
+    }
+
+    /// Purchases under a different product number than the rest of their item become an item
+    /// of their own, such as the shades of one product.
+    private static func splitMixedNumbers(_ items: [Item], in context: ModelContext) throws {
+        for item in items {
+            let numbered = (item.purchases ?? []).filter { !key($0.productNumber).isEmpty }
+            let groups = Dictionary(grouping: numbered) { key($0.productNumber) }
+            guard groups.count > 1 else { continue }
+            let kept = groups[key(item.productNumber)] != nil ? key(item.productNumber) : groups.max { $0.value.count < $1.value.count }!.key
+            for (number, purchases) in groups where number != kept {
+                let shade = Item(
+                    name: "\(item.name) \(purchases[0].productNumber)",
+                    unit: item.unit,
+                    reorderLevel: item.reorderLevel,
+                    isPerishable: item.isPerishable,
+                    storageLocation: item.storageLocation,
+                    createdAt: item.createdAt
+                )
+                shade.productNumber = purchases[0].productNumber
+                shade.imageURL = item.imageURL
+                shade.imageData = item.imageData
+                context.insert(shade)
+                for purchase in purchases { purchase.item = shade }
+            }
+            item.productNumber = groups[kept]![0].productNumber
+        }
+        try context.save()
     }
 
     private static func latestNumber(of item: Item) -> String? {
