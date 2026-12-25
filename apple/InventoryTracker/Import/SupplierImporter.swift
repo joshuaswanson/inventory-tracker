@@ -13,16 +13,28 @@ enum SupplierImporter {
     /// Reads new orders through a signed-in browser and adds them to the inventory.
     static func importOrders(using browser: SupplierBrowser, into context: ModelContext) async throws -> SupplierImportResult {
         let supplier = browser.supplier
-        let knownOrders = ImportWarning.knownOrders(from: supplier, in: context, recheckingSince: Day.offset(Day.today, by: -recheckDays))
-        let lines = try await browser.collectOrders(knownOrders: knownOrders)
+        let recheckingSince = Day.offset(Day.today, by: -recheckDays)
+        let checkedEarlier = SupplierSettings.checkedOrders(for: supplier).filter { $0.value < recheckingSince }.keys
+        let knownOrders = ImportWarning.knownOrders(from: supplier, in: context, recheckingSince: recheckingSince).union(checkedEarlier)
+        let lines = try await browser.collectOrders(
+            knownOrders: knownOrders,
+            knownProducts: OrderMerge.productsNeedingDetails(from: supplier, in: context),
+            productNumbers: OrderMerge.knownProductNumbers(from: supplier, in: context)
+        )
         let previouslyImported = ImportWarning.previouslyImported(from: supplier, in: context)
         let summary = try OrderMerge.merge(lines, from: supplier, into: context)
+        try OrderMerge.updateProducts(browser.products, from: supplier, in: context)
+        if supplier.everyProductHasACode {
+            try OrderMerge.removePurchasesWithoutACode(from: supplier, in: context)
+        }
+        await ProductImages.downloadMissing(in: context)
         let foundNothingNew = lines.isEmpty && browser.ordersFound > 0
         let warning = foundNothingNew ? nil : ImportWarning.message(
             linesRead: lines.count, summary: summary, previouslyImported: previouslyImported, supplierName: supplier.name
         )
         if warning == nil {
             SupplierSettings.setLastImport(Date(), for: supplier)
+            SupplierSettings.addCheckedOrders(browser.checkedOrders, for: supplier)
         }
         return SupplierImportResult(summary: summary, warning: warning)
     }

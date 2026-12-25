@@ -49,6 +49,8 @@ final class SupplierBrowser: NSObject, WKNavigationDelegate {
     private(set) var page = SupplierPage.loading
     private(set) var pagesRead = 0
     private(set) var ordersFound = 0
+    private(set) var products: [String: ProductInfo] = [:]
+    private(set) var checkedOrders: [CheckedOrder] = []
     private(set) var progress = ImportProgress.starting
     private(set) var isWaitingForCheckOnSignInForm = false
     private(set) var showsOnlyHumanCheck = false
@@ -164,13 +166,15 @@ final class SupplierBrowser: NSObject, WKNavigationDelegate {
         try await waitForLoad { webView.loadHTMLString(html, baseURL: baseURL) }
     }
 
-    func collectOrders(knownOrders: Set<String> = []) async throws -> [OrderLine] {
+    func collectOrders(knownOrders: Set<String> = [], knownProducts: Set<String> = [], productNumbers: [String: String] = [:]) async throws -> [OrderLine] {
         ordersFound = 0
+        products = [:]
+        checkedOrders = []
         progress = .starting
         if supplier.collectScript != nil {
             try await waitForLoad { webView.load(URLRequest(url: supplier.ordersURL)) }
             try await failIfBlocked(isFirstPage: true)
-            return try await collectFromService(knownOrders: knownOrders)
+            return try await collectFromService(knownOrders: knownOrders, knownProducts: knownProducts, productNumbers: productNumbers)
         }
         var lines: [OrderLine] = []
         var paging = OrderPaging()
@@ -187,9 +191,9 @@ final class SupplierBrowser: NSObject, WKNavigationDelegate {
         return lines
     }
 
-    func collectFromService(knownOrders: Set<String>) async throws -> [OrderLine] {
+    func collectFromService(knownOrders: Set<String>, knownProducts: Set<String> = [], productNumbers: [String: String] = [:]) async throws -> [OrderLine] {
         guard let script = supplier.collectScript,
-              let json = try await webView.callAsyncJavaScript(script, arguments: ["knownOrders": Array(knownOrders)], contentWorld: .page) as? String else {
+              let json = try await webView.callAsyncJavaScript(script, arguments: ["knownOrders": Array(knownOrders), "knownProducts": Array(knownProducts), "productNumbers": productNumbers], contentWorld: .page) as? String else {
             throw ImportFailure.unreadablePage
         }
         let collected = try JSONDecoder().decode(CollectedOrders.self, from: Data(json.utf8))
@@ -198,6 +202,8 @@ final class SupplierBrowser: NSObject, WKNavigationDelegate {
             throw ImportFailure.signInRequired
         }
         ordersFound = collected.ordersFound
+        products = collected.products ?? [:]
+        checkedOrders = collected.checkedOrders ?? []
         pagesRead = collected.ordersFound
         return collected.lines.map(OrderLine.init(raw:))
     }

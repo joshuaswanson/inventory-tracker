@@ -21,6 +21,7 @@ struct InventoryTrackerApp: App {
         while !Task.isCancelled {
             AutoBackup.run(context: context)
             await Reminders.reschedule(context: context)
+            await ProductImages.downloadMissing(in: context)
             try? await Task.sleep(for: .seconds(60 * 60))
         }
     }

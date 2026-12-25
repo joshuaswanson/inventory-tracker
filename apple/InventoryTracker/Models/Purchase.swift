@@ -13,6 +13,7 @@ final class Purchase {
     var expirationDate: String?
     var notes: String = ""
     var sourceId: String?
+    var productURL: String = ""
 
     @Relationship(deleteRule: .nullify, inverse: \UsageRecord.batch)
     var usageRecords: [UsageRecord]? = []

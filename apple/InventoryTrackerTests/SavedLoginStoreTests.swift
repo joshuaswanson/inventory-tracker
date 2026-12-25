@@ -14,6 +14,16 @@ import Testing
         #expect(Supplier.supplyClinic.ordersURL(page: 3).absoluteString == "https://www.supplyclinic.com/checkout/orders?page=3")
     }
 
+    @Test func checkedOrdersAreRememberedPerSupplier() {
+        let name = "tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        SupplierSettings.addCheckedOrders([CheckedOrder(number: "AA1", date: "2026-01-02"), CheckedOrder(number: "AA2", date: "")], for: .benco, in: defaults)
+        SupplierSettings.addCheckedOrders([CheckedOrder(number: "AA3", date: "2026-03-04")], for: .benco, in: defaults)
+        #expect(SupplierSettings.checkedOrders(for: .benco, in: defaults) == ["AA1": "2026-01-02", "AA3": "2026-03-04"])
+        #expect(SupplierSettings.checkedOrders(for: .net32, in: defaults).isEmpty)
+    }
+
     @Test func settingsRememberSuppliersEmailsAndImportDates() {
         let name = "tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!

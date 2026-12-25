@@ -10,6 +10,18 @@ nonisolated struct RawOrderLine: Decodable {
     var quantity: String
     var unitPrice: String
     var status: String
+    var productNumber: String? = nil
+    var productURL: String? = nil
+    var imageURL: String? = nil
+}
+
+/// What a supplier's product page says about one of its catalog numbers.
+nonisolated struct ProductInfo: Decodable, Equatable {
+    var number: String?
+    var url: String?
+    var image: String?
+    /// Catalogs and flyers that ship free in the box.
+    var isMailer: Bool?
 }
 
 /// Some sites answer a page number past the end with their last page again.
@@ -25,6 +37,13 @@ nonisolated struct CollectedOrders: Decodable {
     var signedOut: Bool?
     var ordersFound: Int
     var lines: [RawOrderLine]
+    var products: [String: ProductInfo]?
+    var checkedOrders: [CheckedOrder]?
+}
+
+nonisolated struct CheckedOrder: Decodable, Equatable {
+    var number: String
+    var date: String
 }
 
 nonisolated struct OrderLine: Equatable {
@@ -33,6 +52,9 @@ nonisolated struct OrderLine: Equatable {
     var suborderNumber: String
     var name: String
     var manuCode: String
+    var productNumber: String
+    var productURL: String
+    var imageURL: String
     var quantity: Int?
     var unitPrice: Double?
     var status: String
@@ -43,6 +65,9 @@ nonisolated struct OrderLine: Equatable {
         suborderNumber = OrderText.stripping(raw.suborderNumber, labels: ["#"])
         name = OrderText.decodingEntities(raw.name)
         manuCode = OrderText.stripping(raw.manuCode, labels: ["Manu Code:"])
+        productNumber = raw.productNumber?.trimmingCharacters(in: .whitespacesAndNewlines) ?? manuCode
+        productURL = raw.productURL ?? ""
+        imageURL = raw.imageURL ?? ""
         quantity = OrderText.quantity(raw.quantity)
         unitPrice = OrderText.money(raw.unitPrice)
         status = OrderText.stripping(raw.status, labels: ["Status:"])
@@ -168,7 +193,7 @@ enum OrderMerge {
         var occurrences: [String: Int] = [:]
         var itemsByName = Dictionary(try context.fetch(FetchDescriptor<Item>()).flatMap { item in ([item.name] + item.otherNames).map { ($0.lowercased(), item) } }) { first, _ in first }
         var vendorsByName = Dictionary(try context.fetch(FetchDescriptor<Vendor>()).flatMap { vendor in ([vendor.name] + vendor.otherNames).map { ($0.lowercased(), vendor) } }) { first, _ in first }
-        var seenSources = Set(try context.fetch(FetchDescriptor<Purchase>()).compactMap(\.sourceId))
+        var purchasesBySource = Dictionary(try context.fetch(FetchDescriptor<Purchase>()).compactMap { purchase in purchase.sourceId.map { ($0, purchase) } }) { first, _ in first }
 
         for line in lines {
             guard line.isImportable, let date = line.date, let quantity = line.quantity, let unitPrice = line.unitPrice else {
@@ -180,7 +205,8 @@ enum OrderMerge {
             let occurrence = occurrences[baseID, default: 0] + 1
             occurrences[baseID] = occurrence
             let sourceID = occurrence == 1 ? baseID : "\(baseID)#\(occurrence)"
-            guard !seenSources.contains(sourceID) else {
+            if let existing = purchasesBySource[sourceID] {
+                fillProductDetails(of: existing, url: line.productURL, image: line.imageURL)
                 summary.duplicates += 1
                 continue
             }
@@ -214,14 +240,83 @@ enum OrderMerge {
             context.insert(purchase)
             purchase.item = item
             purchase.vendor = vendor
-            purchase.productNumber = line.manuCode
+            purchase.productNumber = line.productNumber
+            fillProductDetails(of: purchase, url: line.productURL, image: line.imageURL)
             purchase.notes = "\(supplier.name) order \(line.suborderNumber)"
             purchase.sourceId = sourceID
-            seenSources.insert(sourceID)
+            purchasesBySource[sourceID] = purchase
             summary.imported += 1
         }
 
         try context.save()
         return summary
+    }
+
+    /// Deletes the purchases, then any of their items left with no purchases or usage.
+    private static func remove(_ purchases: [Purchase], in context: ModelContext) throws {
+        guard !purchases.isEmpty else { return }
+        let items = Set(purchases.compactMap(\.item?.id))
+        for purchase in purchases { BatchOperations.delete(purchase, in: context) }
+        try context.save()
+        for item in try context.fetch(FetchDescriptor<Item>()) where items.contains(item.id) {
+            if (item.purchases ?? []).isEmpty, (item.usageRecords ?? []).isEmpty { context.delete(item) }
+        }
+    }
+
+    private static func fillProductDetails(of purchase: Purchase, url: String, image: String) {
+        if purchase.productURL.isEmpty { purchase.productURL = url }
+        if let item = purchase.item, item.imageURL.isEmpty { item.imageURL = image }
+    }
+
+    /// The supplier's catalog number for an imported purchase, read from the end of its source ID.
+    static func supplierCode(of purchase: Purchase, from supplier: Supplier) -> String? {
+        guard let source = purchase.sourceId, source.hasPrefix("\(supplier.id):") else { return nil }
+        let parts = source.dropFirst(supplier.id.count + 1).split(separator: ":", maxSplits: 1)
+        guard parts.count == 2 else { return nil }
+        return String(parts[1].split(separator: "#").first ?? parts[1])
+    }
+
+    /// Catalog numbers of earlier purchases whose product page has not been read yet.
+    static func productsNeedingDetails(from supplier: Supplier, in context: ModelContext) -> Set<String> {
+        let purchases = (try? context.fetch(FetchDescriptor<Purchase>())) ?? []
+        return Set(purchases.compactMap { purchase in
+            guard let code = supplierCode(of: purchase, from: supplier) else { return nil }
+            return purchase.productURL.isEmpty ? code : nil
+        })
+    }
+
+    /// Removes purchases saved without a product code, whose source ID ends in the line's name.
+    static func removePurchasesWithoutACode(from supplier: Supplier, in context: ModelContext) throws {
+        let uncoded = try context.fetch(FetchDescriptor<Purchase>()).filter { purchase in
+            supplierCode(of: purchase, from: supplier)?.contains(" ") == true
+        }
+        try remove(uncoded, in: context)
+        try context.save()
+    }
+
+    /// Manufacturer's numbers already read from product pages, by catalog number.
+    static func knownProductNumbers(from supplier: Supplier, in context: ModelContext) -> [String: String] {
+        let purchases = (try? context.fetch(FetchDescriptor<Purchase>())) ?? []
+        var numbers: [String: String] = [:]
+        for purchase in purchases where !purchase.productURL.isEmpty {
+            if let code = supplierCode(of: purchase, from: supplier) { numbers[code] = purchase.productNumber }
+        }
+        return numbers
+    }
+
+    static func updateProducts(_ products: [String: ProductInfo], from supplier: Supplier, in context: ModelContext) throws {
+        guard !products.isEmpty else { return }
+        var mailers: [Purchase] = []
+        for purchase in try context.fetch(FetchDescriptor<Purchase>()) {
+            guard let code = supplierCode(of: purchase, from: supplier), let product = products[code] else { continue }
+            if product.isMailer == true {
+                mailers.append(purchase)
+                continue
+            }
+            if let number = product.number, purchase.productNumber == code { purchase.productNumber = number }
+            fillProductDetails(of: purchase, url: product.url ?? "", image: product.image ?? "")
+        }
+        try remove(mailers, in: context)
+        try context.save()
     }
 }

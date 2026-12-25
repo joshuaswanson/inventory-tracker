@@ -407,12 +407,12 @@ private let orderPage = """
           <div>Order placed <span class="d-block font-weight-bold">${placed}</span></div>
           <div>Order <span class="d-block font-weight-bold">${number}</span></div>
           <div>Status <span class="d-block font-weight-bold">Completed</span></div></div></div>${items}</div>`;
-        const item = (name, code, quantity, price) => `<div class="pro-details"><a class="text-info">${name}</a>
-          <small class="product-brand">Code: ${code}</small><div>Qty: ${quantity}</div>
+        const item = (name, code, quantity, price, link = "/") => `<div class="pro-details"><a class="text-info" href="${link}">${name}</a>
+          <small class="product-brand">Code: ${code}<style>.export-pkg { width: 16px; }</style></small><div>Qty: ${quantity}</div>
           <div class="product-price"><del>$99.99</del><span class="special">${price}</span></div></div>`;
         window.fetch = async (address) => ({ ok: true, status: 200, url: address, text: async () =>
-          order("FW200", "Aug 12, 2026", item("Cook-Waite Lidocaine", "102-1234AB", 2, "$1,042.99") + item("Frontier Marketing - August Flyer", "", 1, "$0.00"))
-          + order("FW100", "Jul 1, 2026", item("Old Thing", "1", 1, "$1.00")) });
+          order("FW200", "Aug 12, 2026", item("Cook-Waite Lidocaine", "102-1234AB", 2, "$1,042.99", "/us/en/product/lidocaine-1") + item("Postcard insert", "/Free Goods", 1, "$0.00"))
+          + order("FW100", "Jul 1, 2026", item("Old Thing", "1", 1, "$1.00", "/us/en/product/old-thing-2")) });
         </script></body></html>
         """
         let browser = SupplierBrowser(supplier: .frontier)
@@ -427,6 +427,8 @@ private let orderPage = """
         #expect(first.manuCode == "102-1234AB")
         #expect(first.quantity == 2)
         #expect(first.unitPrice == 1042.99)
+        #expect(first.productURL == "https://store.example/us/en/product/lidocaine-1")
+        #expect(browser.products["1"]?.url == "https://store.example/us/en/product/old-thing-2")
     }
 
     @Test func frontierWithoutAnOrdersLinkAsksForSignIn() async throws {

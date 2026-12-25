@@ -14,6 +14,7 @@ nonisolated struct BackupItem: Codable {
     var createdAt: String
     var otherNames: String?
     var absorbed: String?
+    var imageURL: String?
 }
 
 nonisolated struct BackupVendor: Codable {
@@ -40,6 +41,7 @@ nonisolated struct BackupPurchase: Codable {
     var expirationDate: String?
     var notes: String
     var sourceId: String?
+    var productURL: String?
 }
 
 nonisolated struct BackupUsage: Codable {
@@ -150,6 +152,7 @@ enum BackupMerge {
             target.createdAt = source.createdAt
             target.otherNamesText = source.otherNames ?? target.otherNamesText
             target.absorbedJSON = source.absorbed ?? target.absorbedJSON
+            target.imageURL = source.imageURL ?? target.imageURL
             if items[source.id] == nil { context.insert(target) }
             items[source.id] = target
         }
@@ -188,6 +191,7 @@ enum BackupMerge {
             target.expirationDate = source.expirationDate?.isEmpty == false ? source.expirationDate : nil
             target.notes = source.notes
             target.sourceId = source.sourceId
+            target.productURL = source.productURL ?? target.productURL
             purchases[source.id] = target
         }
 
@@ -216,14 +220,14 @@ enum BackupMerge {
     static func export(from context: ModelContext) throws -> Backup {
         Backup(
             items: try context.fetch(FetchDescriptor<Item>(sortBy: [SortDescriptor(\.id)])).map {
-                BackupItem(id: $0.id, name: $0.name, unit: $0.unitRaw, reorderLevel: $0.reorderLevel, isPerishable: $0.isPerishable, storageLocation: $0.storageLocation, notes: $0.notes, createdAt: $0.createdAt, otherNames: $0.otherNamesText.isEmpty ? nil : $0.otherNamesText, absorbed: $0.absorbedJSON.isEmpty ? nil : $0.absorbedJSON)
+                BackupItem(id: $0.id, name: $0.name, unit: $0.unitRaw, reorderLevel: $0.reorderLevel, isPerishable: $0.isPerishable, storageLocation: $0.storageLocation, notes: $0.notes, createdAt: $0.createdAt, otherNames: $0.otherNamesText.isEmpty ? nil : $0.otherNamesText, absorbed: $0.absorbedJSON.isEmpty ? nil : $0.absorbedJSON, imageURL: $0.imageURL.isEmpty ? nil : $0.imageURL)
             },
             vendors: try context.fetch(FetchDescriptor<Vendor>(sortBy: [SortDescriptor(\.id)])).map {
                 BackupVendor(id: $0.id, name: $0.name, contactName: $0.contactName, phone: $0.phone, email: $0.email, address: $0.address, notes: $0.notes, createdAt: $0.createdAt, otherNames: $0.otherNamesText.isEmpty ? nil : $0.otherNamesText, absorbed: $0.absorbedJSON.isEmpty ? nil : $0.absorbedJSON)
             },
             purchases: try context.fetch(FetchDescriptor<Purchase>(sortBy: [SortDescriptor(\.id)])).compactMap { purchase in
                 guard let itemID = purchase.item?.id else { return nil }
-                return BackupPurchase(id: purchase.id, date: purchase.date, itemId: itemID, vendorId: purchase.vendor?.id, quantity: purchase.quantity, pricePerUnit: purchase.pricePerUnit, lotNumber: purchase.productNumber, expirationDate: purchase.expirationDate, notes: purchase.notes, sourceId: purchase.sourceId)
+                return BackupPurchase(id: purchase.id, date: purchase.date, itemId: itemID, vendorId: purchase.vendor?.id, quantity: purchase.quantity, pricePerUnit: purchase.pricePerUnit, lotNumber: purchase.productNumber, expirationDate: purchase.expirationDate, notes: purchase.notes, sourceId: purchase.sourceId, productURL: purchase.productURL.isEmpty ? nil : purchase.productURL)
             },
             usage: try context.fetch(FetchDescriptor<UsageRecord>(sortBy: [SortDescriptor(\.id)])).compactMap { record in
                 guard let itemID = record.item?.id else { return nil }

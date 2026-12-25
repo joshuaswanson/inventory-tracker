@@ -15,6 +15,8 @@ final class Item {
     var otherNamesText: String = ""
     /// What each absorbed duplicate looked like, kept so it can be separated again.
     var absorbedJSON: String = ""
+    var imageURL: String = ""
+    @Attribute(.externalStorage) var imageData: Data?
 
     @Relationship(deleteRule: .cascade, inverse: \Purchase.item)
     var purchases: [Purchase]? = []

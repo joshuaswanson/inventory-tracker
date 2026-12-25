@@ -14,10 +14,16 @@ nonisolated struct Supplier: Identifiable, Hashable {
     let submittedFormResetScript: String
     let extractionScript: String
     var maxOrderPages = 50
+    /// Set when every real product on the site has a product code, so a line without one is a
+    /// flyer or keepsake from the box.
+    var everyProductHasACode = false
     /// Set when the orders page looks the same signed out, apart from missing this text.
     var signedInMarkup: String?
     /// Set when the site has its own order data service. The script runs on the orders page with
-    /// `knownOrders` and returns `{ ordersFound, lines }`, or `{ signedOut: true }`.
+    /// `knownOrders`, `knownProducts` and `productNumbers` and returns `{ ordersFound, lines, products }`,
+    /// or `{ signedOut: true }`. `products` describes catalog numbers from `knownProducts` too,
+    /// so purchases imported earlier get the same details. `productNumbers` holds the
+    /// manufacturer's numbers already read, so those product pages need not be read again.
     var collectScript: String?
 
     static let all = [supplyClinic, benco, elevate, dentalMarket, kettenbach, net32, tdsc, frontier]
@@ -167,6 +173,7 @@ nonisolated extension Supplier {
         const today = new Date();
         const start = new Date(today.getTime() - \#(historyDays) * 86400000);
         const pad = (number) => String(number).padStart(2, "0");
+        const isProductImage = (address) => address.includes("/ECommerceProductData/");
         const readOrder = (document) => {
           const heading = document.body.textContent.replace(/\s+/g, " ").match(/Ordered on ([A-Za-z]+ \d{1,2}, \d{4})\s*\|\s*Order #\s*(\w+)/);
           if (!heading) return [];
@@ -183,6 +190,8 @@ nonisolated extension Supplier {
               suborderNumber: heading[2],
               name: (details.querySelector("strong a, strong")?.textContent ?? "").replace(/\s+/g, " ").trim(),
               manuCode: value("Product #:"),
+              productURL: `${location.origin}/Product/${value("Product #:")}`,
+              imageURL: [details.closest(".product-detail-area")?.querySelector("img")?.src ?? ""].find(isProductImage) ?? "",
               quantity: value("Quantity:"),
               unitPrice: value("Net Price:"),
               status: "",
@@ -191,6 +200,11 @@ nonisolated extension Supplier {
         };
         const lines = [];
         const seen = new Set();
+        const checkedOrders = [];
+        const isoDay = (text) => {
+          const parts = text.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+          return parts ? `${parts[3]}-${pad(parts[1])}-${pad(parts[2])}` : "";
+        };
         for (let page = 1; page <= 80; page++) {
           const list = await parse(`${location.origin}/PurchaseHistory/NewIndex?DateRangeOption=CustomRange&OrderStatus=all&PageNumber=${page}&StartDate=${day(start)}&EndDate=${day(today)}`);
           if (isSignIn(list)) return JSON.stringify({ signedOut: true, ordersFound: 0, lines: [] });
@@ -199,7 +213,7 @@ nonisolated extension Supplier {
             const number = (title.match(/Order #\s*(\w+)/) ?? [])[1];
             if (!number || seen.has(number)) return [];
             seen.add(number);
-            return [{ number, isPurchase: /Merchandise/.test(title) }];
+            return [{ number, date: isoDay(title), isPurchase: /Merchandise/.test(title) }];
           });
           if (orders.length === 0) break;
           const unseen = orders.filter((order) => !knownOrders.includes(order.number));
@@ -209,15 +223,35 @@ nonisolated extension Supplier {
             for (let attempt = 0; attempt < 2 && orderLines.length === 0; attempt++) {
               orderLines = readOrder((await parse(`${location.origin}/PurchaseHistory/NewOrderDetail/${order.number}`)).document);
             }
+            if (orderLines.length > 0) checkedOrders.push({ number: order.number, date: order.date });
             return orderLines;
           };
-          for (let index = 0; index < purchases.length; index += 4) {
-            const batch = await Promise.all(purchases.slice(index, index + 4).map(readWithRetry));
+          checkedOrders.push(...unseen.filter((order) => !order.isPurchase).map(({ number, date }) => ({ number, date })));
+          for (let index = 0; index < purchases.length; index += 8) {
+            const batch = await Promise.all(purchases.slice(index, index + 8).map(readWithRetry));
             lines.push(...batch.flat());
           }
           if (unseen.length === 0) break;
         }
-        return JSON.stringify({ ordersFound: seen.size, lines });
+        const isBencoNumber = (code) => /^\d{4}-\d{3}$/.test(code);
+        const unreadLineNumbers = lines.map((line) => line.manuCode).filter((code) => !(code in productNumbers));
+        const bencoNumbers = [...new Set([...unreadLineNumbers, ...knownProducts])].filter(isBencoNumber);
+        const products = {};
+        const readProduct = async (bencoNumber) => {
+          const page = await parse(`${location.origin}/Product/${bencoNumber}/item`);
+          const number = page.document.querySelector('meta[itemprop="mpn"]')?.getAttribute("content")?.trim();
+          const image = [...page.document.querySelectorAll('img[itemprop="image"]')]
+            .map((element) => element.getAttribute("src") ?? "")
+            .find(isProductImage);
+          const category = page.document.querySelector('meta[itemprop="category"]')?.getAttribute("content") ?? "";
+          products[bencoNumber] = { number, url: `${location.origin}/Product/${bencoNumber}`, image, isMailer: /CATALOG/i.test(category) };
+        };
+        for (let index = 0; index < bencoNumbers.length; index += 8) {
+          await Promise.all(bencoNumbers.slice(index, index + 8).map((number) => readProduct(number).catch(() => {})));
+        }
+        const purchasedLines = lines.filter((line) => !products[line.manuCode]?.isMailer);
+        for (const line of purchasedLines) line.productNumber = products[line.manuCode]?.number ?? productNumbers[line.manuCode] ?? line.manuCode;
+        return JSON.stringify({ ordersFound: seen.size, lines: purchasedLines, products, checkedOrders });
         """#
     )
 }
@@ -608,6 +642,7 @@ nonisolated extension Supplier {
         signInScript: signInScript(email: "#email", password: "#password"),
         submittedFormResetScript: passwordClearedScript,
         extractionScript: "",
+        everyProductHasACode: true,
         signedInMarkup: "/my-account/orders/",
         collectScript: #"""
         const ordersLink = document.querySelector('a[href*="/my-account/orders/"]');
@@ -623,31 +658,41 @@ nonisolated extension Supplier {
           return `${String(months.indexOf(parts[1].toLowerCase()) + 1).padStart(2, "0")}/${parts[2].padStart(2, "0")}/${parts[3]}`;
         };
         const lines = [];
+        const products = {};
         const orders = [...page.querySelectorAll(".your-order")];
         for (const order of orders) {
           const cells = [...order.querySelectorAll(".order-box-header .row > div")].map((cell) => cell.textContent.replace(/\s+/g, " ").trim());
           const value = (label) => (cells.find((cell) => cell.toLowerCase().startsWith(label)) ?? "").slice(label.length).trim();
           const orderNumber = (cells.map((cell) => cell.match(/^Order\s+(?!placed|by)(\S+)/i)).find(Boolean) ?? [])[1] ?? "";
-          if (!orderNumber || knownOrders.includes(orderNumber)) continue;
+          if (!orderNumber) continue;
+          const isKnown = knownOrders.includes(orderNumber);
           const date = toDate(value("order placed"));
           const status = value("status");
           for (const details of order.querySelectorAll(".pro-details")) {
             const name = (details.querySelector("a.text-info")?.textContent ?? "").replace(/\s+/g, " ").trim();
-            if (!name || /^Frontier Marketing/i.test(name)) continue;
+            const productLink = details.querySelector('a[href*="/product/"]');
+            if (!name || !productLink) continue;
+            const brand = details.querySelector(".product-brand")?.cloneNode(true);
+            brand?.querySelectorAll("style, script").forEach((element) => element.remove());
             const price = details.querySelector(".product-price .special") ?? details.querySelector(".product-price");
+            const manuCode = ((brand?.textContent ?? "").match(/Code:\s*(\S+)/) ?? [])[1] ?? "";
+            const productURL = new URL(productLink.getAttribute("href"), location.origin).href;
+            if (manuCode) products[manuCode] = { url: productURL };
+            if (isKnown) continue;
             lines.push({
               date,
               vendor: "Frontier Dental",
               suborderNumber: orderNumber,
               name,
-              manuCode: ((details.querySelector(".product-brand")?.textContent ?? "").match(/Code:\s*(\S+)/) ?? [])[1] ?? "",
+              manuCode,
+              productURL,
               quantity: (details.textContent.match(/Qty:\s*(\d+)/) ?? [])[1] ?? "",
               unitPrice: (price?.textContent ?? "").trim(),
               status,
             });
           }
         }
-        return JSON.stringify({ ordersFound: orders.length, lines });
+        return JSON.stringify({ ordersFound: orders.length, lines, products });
         """#
     )
 
@@ -724,6 +769,18 @@ nonisolated enum SupplierSettings {
 
     static func setAdded(_ suppliers: [Supplier], in defaults: UserDefaults = .standard) {
         defaults.set(suppliers.map(\.id), forKey: addedKey)
+    }
+
+    /// Orders already read, credits and returns included, by order number, with the day each was placed.
+    static func checkedOrders(for supplier: Supplier, in defaults: UserDefaults = .standard) -> [String: String] {
+        defaults.dictionary(forKey: "supplierCheckedOrders.\(supplier.id)") as? [String: String] ?? [:]
+    }
+
+    static func addCheckedOrders(_ orders: [CheckedOrder], for supplier: Supplier, in defaults: UserDefaults = .standard) {
+        guard !orders.isEmpty else { return }
+        var checked = checkedOrders(for: supplier, in: defaults)
+        for order in orders where !order.date.isEmpty { checked[order.number] = order.date }
+        defaults.set(checked, forKey: "supplierCheckedOrders.\(supplier.id)")
     }
 
     static func email(for supplier: Supplier, in defaults: UserDefaults = .standard) -> String {

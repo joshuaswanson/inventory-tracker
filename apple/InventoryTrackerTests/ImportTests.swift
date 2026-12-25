@@ -287,6 +287,59 @@ private func sampleBackup() -> Backup {
         #expect(ImportWarning.knownOrders(from: .supplyClinic, in: context) == ["S-100"])
     }
 
+    @Test func manufacturerNumberIsStoredButOrdersStayMatchedBySupplierNumber() throws {
+        let context = ModelContext(try InventoryStore.makeContainer(inMemory: true))
+        var raw = rawLine(manuCode: "4394-863")
+        try OrderMerge.merge([OrderLine(raw: raw)], from: .benco, into: context)
+        #expect(OrderMerge.productsNeedingDetails(from: .benco, in: context) == ["4394-863"])
+
+        let product = ProductInfo(number: "41258", url: "https://example.com/p/4394-863", image: "https://example.com/i.png")
+        try OrderMerge.updateProducts(["4394-863": product], from: .benco, in: context)
+        raw.productNumber = "41258"
+        let again = try OrderMerge.merge([OrderLine(raw: raw)], from: .benco, into: context)
+        let purchase = try #require(try context.fetch(FetchDescriptor<Purchase>()).first)
+        #expect(again.duplicates == 1)
+        #expect(purchase.productNumber == "41258")
+        #expect(purchase.productURL == "https://example.com/p/4394-863")
+        #expect(purchase.item?.imageURL == "https://example.com/i.png")
+        #expect(purchase.sourceId == "benco:S-100:4394-863")
+        #expect(OrderMerge.productsNeedingDetails(from: .benco, in: context).isEmpty)
+    }
+
+    @Test func mailersAreRemovedWithTheirItem() throws {
+        let context = ModelContext(try InventoryStore.makeContainer(inMemory: true))
+        let flyer = OrderLine(raw: rawLine(name: "Big Big Deals", manuCode: "3109-208", price: "$0.00"))
+        let gloves = OrderLine(raw: rawLine(name: "Gloves", manuCode: "6081-518", price: "$0.00"))
+        try OrderMerge.merge([flyer, flyer, gloves], from: .benco, into: context)
+        try OrderMerge.updateProducts(["3109-208": ProductInfo(isMailer: true)], from: .benco, in: context)
+        #expect(try context.fetch(FetchDescriptor<Item>()).map(\.name) == ["Gloves"])
+        #expect(try context.fetchCount(FetchDescriptor<Purchase>()) == 1)
+    }
+
+    @Test func purchasesWithoutACodeAreRemovedForSuppliersThatAlwaysHaveOne() throws {
+        let context = ModelContext(try InventoryStore.makeContainer(inMemory: true))
+        let postcard = OrderLine(raw: rawLine(name: "Postcard insert", manuCode: "", price: "$0.00"))
+        let tabs = OrderLine(raw: rawLine(name: "EzAim Tabs", manuCode: "136-0249AA", price: "$0.00"))
+        try OrderMerge.merge([postcard, tabs], from: .frontier, into: context)
+        try OrderMerge.removePurchasesWithoutACode(from: .frontier, in: context)
+        #expect(try context.fetch(FetchDescriptor<Item>()).map(\.name) == ["EzAim Tabs"])
+        #expect(Supplier.frontier.everyProductHasACode)
+        #expect(!Supplier.benco.everyProductHasACode)
+    }
+
+    @Test func reimportedLineFillsInMissingLinkAndPicture() throws {
+        let context = ModelContext(try InventoryStore.makeContainer(inMemory: true))
+        var raw = rawLine()
+        try OrderMerge.merge([OrderLine(raw: raw)], from: .supplyClinic, into: context)
+        raw.productURL = "https://example.com/gauze"
+        raw.imageURL = "https://example.com/gauze.png"
+        try OrderMerge.merge([OrderLine(raw: raw)], from: .supplyClinic, into: context)
+        let purchase = try #require(try context.fetch(FetchDescriptor<Purchase>()).first)
+        #expect(purchase.productURL == "https://example.com/gauze")
+        #expect(purchase.item?.imageURL == "https://example.com/gauze.png")
+        #expect(ProductLink.link(for: purchase)?.vendorName == "Acme Dental")
+    }
+
     @Test func lineWithoutADateIsSkipped() throws {
         let context = ModelContext(try InventoryStore.makeContainer(inMemory: true))
         let summary = try OrderMerge.merge([OrderLine(raw: rawLine(date: "soon"))], from: .supplyClinic, into: context)
