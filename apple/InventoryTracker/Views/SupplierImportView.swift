@@ -302,7 +302,7 @@ struct SupplierImportView: View {
 
     @ViewBuilder
     private var signInFields: some View {
-        intro("Sign in with your \(supplier.name) account to import your order history as purchases. Only new orders are added, so it's safe to run anytime.")
+        intro("Sign in with your \(supplier.name) account to import your order history. Only new orders are added, so it's safe to run anytime.")
         LabeledField(title: "\(supplier.name) Email", isRequired: true) {
             ThemedTextField("you@example.com", text: $email, keyboard: .email, focusRequest: emailFocusRequest) {
                 activeField = .email
@@ -384,7 +384,7 @@ struct SupplierImportView: View {
                 Text("Import complete")
                     .font(.system(size: 16, weight: .semibold))
             }
-            resultLine(count: summary.imported, noun: "new purchase", suffix: "added")
+            resultLine(count: summary.importedOrders, noun: "new order", suffix: "added")
             resultLine(count: summary.newItems, noun: "new item", suffix: "created")
             resultLine(count: summary.newVendors, noun: "new vendor", suffix: "created")
             Text("\(summary.duplicates) already imported (skipped)")

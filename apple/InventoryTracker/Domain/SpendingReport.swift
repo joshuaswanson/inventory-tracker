@@ -6,6 +6,7 @@ nonisolated struct SpendingEntry {
     var vendor: String
     var quantity: Int
     var pricePerUnit: Double
+    var order = ""
 
     var total: Double { Double(quantity) * pricePerUnit }
 }
@@ -78,7 +79,7 @@ nonisolated struct SpendingReport {
     }
 
     init(entries: [SpendingEntry]) {
-        purchaseCount = entries.count
+        purchaseCount = Set(entries.map { $0.order.isEmpty ? "\($0.vendor):\($0.day)" : $0.order }).count
         byItem = Self.totals(entries) { $0.item }
             .sorted { ($1.total, $0.name) < ($0.total, $1.name) }
         total = roundedToCents(entries.reduce(0) { $0 + $1.total })

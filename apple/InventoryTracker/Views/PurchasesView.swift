@@ -53,7 +53,7 @@ struct PurchasesView: View {
     var body: some View {
         let visible = visiblePurchases
 
-        Screen(title: "Purchases", searchPrompt: "Search by item or vendor...", search: $search) {
+        Screen(title: "Orders", searchPrompt: "Search by item or vendor...", search: $search) {
             if isWide {
                 Button("Spending") { router.sheet = .spending }
                     .buttonStyle(.themedSecondary)
@@ -71,12 +71,12 @@ struct PurchasesView: View {
                     Label("Import Orders", systemImage: "square.and.arrow.down")
                 }
             }
-            HeaderButton(title: "+ Add Purchase", compactImage: "plus") { router.sheet = .purchase(nil, itemID: nil) }
+            HeaderButton(title: "+ Add Order", compactImage: "plus") { router.sheet = .purchase(nil, itemID: nil) }
         } content: {
             if purchases.isEmpty {
                 EmptyState(
                     systemImage: "cart.fill",
-                    title: "No purchases recorded",
+                    title: "No orders recorded",
                     message: "Record your first supply order to start tracking costs."
                 )
             } else if isWide {
@@ -202,7 +202,7 @@ struct PurchasesView: View {
     }
 
     private func confirmDelete(_ purchase: Purchase) {
-        router.pendingDelete = PendingDelete(message: "Delete this purchase record?") {
+        router.pendingDelete = PendingDelete(message: "Delete this order?") {
             BatchOperations.delete(purchase, in: modelContext)
             try? modelContext.save()
         }

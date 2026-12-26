@@ -232,7 +232,7 @@ struct ItemsView: View {
 
     private func confirmDelete(_ item: Item) {
         router.pendingDelete = PendingDelete(
-            message: "Delete \"\(item.name)\"? This will also remove its purchases and usage records."
+            message: "Delete \"\(item.name)\"? This will also remove its orders and usage records."
         ) {
             modelContext.delete(item)
             try? modelContext.save()

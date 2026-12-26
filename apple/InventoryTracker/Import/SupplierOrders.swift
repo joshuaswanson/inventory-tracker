@@ -145,6 +145,9 @@ nonisolated struct OrderImportSummary: Equatable {
     var newItems = 0
     var newVendors = 0
     var newItemIDs: [String] = []
+    var importedOrderNumbers: Set<String> = []
+
+    var importedOrders: Int { importedOrderNumbers.count }
 }
 
 nonisolated enum ImportWarning {
@@ -258,6 +261,7 @@ enum OrderMerge {
             purchase.sourceId = sourceID
             purchasesBySource[sourceID] = purchase
             summary.imported += 1
+            summary.importedOrderNumbers.insert(line.suborderNumber)
         }
 
         try context.save()

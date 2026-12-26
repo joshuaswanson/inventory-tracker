@@ -4,7 +4,7 @@ enum AppSection: String, CaseIterable, Identifiable {
     case dashboard, items, vendors, purchases, usage
 
     var id: String { rawValue }
-    var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+    var title: String { self == .purchases ? "Orders" : rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
 
     var systemImage: String {
         switch self {

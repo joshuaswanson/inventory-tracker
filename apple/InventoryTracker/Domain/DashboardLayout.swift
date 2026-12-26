@@ -13,7 +13,7 @@ nonisolated enum DashboardWidget: String, CaseIterable, Codable, Identifiable {
         case .vendors: "Vendors"
         case .inventoryValue: "Inventory Value"
         case .spending: "Spending"
-        case .purchases: "Purchases"
+        case .purchases: "Orders"
         case .usage: "Usage"
         }
     }

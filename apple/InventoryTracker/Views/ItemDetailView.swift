@@ -58,14 +58,14 @@ struct ItemDetailView: View {
                     Button("Count Stock") { router.sheet = .count(item) }
                         .buttonStyle(.themedSecondary)
                 }
-                Button("+ Purchase") { router.sheet = .purchase(nil, itemID: item.id) }
+                Button("+ Order") { router.sheet = .purchase(nil, itemID: item.id) }
                     .buttonStyle(.themedPrimary)
                 Button("+ Usage") { router.sheet = .usage(nil, itemID: item.id) }
                     .buttonStyle(.themedPrimary)
                 websiteButton(item)
             } else {
                 Menu {
-                    Button("Add Purchase", systemImage: "cart.badge.plus") { router.sheet = .purchase(nil, itemID: item.id) }
+                    Button("Add Order", systemImage: "cart.badge.plus") { router.sheet = .purchase(nil, itemID: item.id) }
                     Button("Record Usage", systemImage: "minus.circle") { router.sheet = .usage(nil, itemID: item.id) }
                     Button("Count Stock", systemImage: "number") { router.sheet = .count(item) }
                     Button("Edit", systemImage: "pencil") { router.sheet = .item(item) }
@@ -178,9 +178,9 @@ struct ItemDetailView: View {
         let purchases = Array((item.purchases ?? []).sorted { $0.date > $1.date }.prefix(Self.recentLimit))
         let usage = Array((item.usageRecords ?? []).filter { !$0.isAdjustment }.sorted { $0.date > $1.date }.prefix(Self.recentLimit))
 
-        DetailSection(title: "Recent Purchases") {
+        DetailSection(title: "Recent Orders") {
             if purchases.isEmpty {
-                PlaceholderText("No purchases recorded yet.")
+                PlaceholderText("No orders recorded yet.")
             } else {
                 VStack(spacing: 0) {
                     ForEach(purchases) { purchase in

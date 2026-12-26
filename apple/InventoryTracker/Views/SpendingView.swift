@@ -18,7 +18,7 @@ struct SpendingView: View {
     private var entries: [SpendingEntry] {
         let today = Day.today
         return purchases.filter { period.includes(day: $0.date, today: today) }.map {
-            SpendingEntry(day: $0.date, item: $0.item?.name ?? "Unknown", vendor: $0.vendor?.name ?? "", quantity: $0.quantity, pricePerUnit: $0.pricePerUnit)
+            SpendingEntry(day: $0.date, item: $0.item?.name ?? "Unknown", vendor: $0.vendor?.name ?? "", quantity: $0.quantity, pricePerUnit: $0.pricePerUnit, order: $0.orderKey)
         }
     }
 
@@ -30,7 +30,7 @@ struct SpendingView: View {
             SegmentedSwitch(options: SpendingPeriod.allCases, selection: $period, label: \.label)
 
             if entries.isEmpty {
-                EmptyState(systemImage: "chart.bar", title: "No purchases in this period", message: "Pick another period above, or import your orders to see your spending here.")
+                EmptyState(systemImage: "chart.bar", title: "No orders in this period", message: "Pick another period above, or import your orders to see your spending here.")
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 40)
             } else {
@@ -75,7 +75,7 @@ struct SpendingView: View {
                     .lineLimit(1)
             }
             HStack(spacing: 24) {
-                fact("\(report.purchaseCount)", report.purchaseCount == 1 ? "purchase" : "purchases")
+                fact("\(report.purchaseCount)", report.purchaseCount == 1 ? "order" : "orders")
                 fact("\(report.byVendor.count)", report.byVendor.count == 1 ? "vendor" : "vendors")
                 fact(Format.currency(report.averagePerMonth), "a month on average")
             }

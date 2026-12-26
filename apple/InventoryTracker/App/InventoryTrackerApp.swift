@@ -69,7 +69,7 @@ struct InventoryTrackerApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New Item") { router.sheet = .item(nil) }
                     .keyboardShortcut("n")
-                Button("New Purchase") { router.sheet = .purchase(nil, itemID: nil) }
+                Button("New Order") { router.sheet = .purchase(nil, itemID: nil) }
                     .keyboardShortcut("p", modifiers: [.command, .shift])
                 Button("Record Usage") { router.sheet = .usage(nil, itemID: nil) }
                     .keyboardShortcut("u", modifiers: [.command, .shift])

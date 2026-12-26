@@ -53,7 +53,7 @@ private struct CombineSheet: View {
                                 Text(entry.name)
                                     .font(.system(size: 14, weight: .medium))
                                     .foregroundStyle(Theme.text)
-                                Text("\(entry.purchaseIDs.count) purchase\(entry.purchaseIDs.count == 1 ? "" : "s") came with it")
+                                Text("\(entry.purchaseIDs.count) order\(entry.purchaseIDs.count == 1 ? "" : "s") came with it")
                                     .font(.system(size: 12))
                                     .foregroundStyle(Theme.textSecondary)
                             }
@@ -142,7 +142,7 @@ struct CombineItemsView: View {
             return CombineCandidate(
                 id: item.id,
                 name: item.name,
-                detail: "\(item.metrics().currentInventory) \(item.unitAbbreviation) in stock, \(purchases) purchase\(purchases == 1 ? "" : "s")",
+                detail: "\(item.metrics().currentInventory) \(item.unitAbbreviation) in stock, \(purchases) order\(purchases == 1 ? "" : "s")",
                 warning: item.unitRaw == keeper.unitRaw ? nil
                     : "This one is counted in \(item.unitAbbreviation) and \"\(keeper.name)\" in \(keeper.unitAbbreviation). Check the stock number after combining.",
                 similarity: NameSimilarity.score(keeper.name, item.name)
@@ -152,7 +152,7 @@ struct CombineItemsView: View {
 
     var body: some View {
         CombineSheet(
-            kind: "product", keeperName: keeper.name, movedThings: "Their purchases and usage", candidates: candidates,
+            kind: "product", keeperName: keeper.name, movedThings: "Their orders and usage", candidates: candidates,
             absorbed: keeper.absorbed,
             onSeparate: { entry in withAnimation(.snappy) { _ = try? DuplicateCombiner.separate(entry, from: keeper, in: modelContext) } }
         ) { chosen in
@@ -173,7 +173,7 @@ struct CombineVendorsView: View {
             CombineCandidate(
                 id: vendor.id,
                 name: vendor.name,
-                detail: "\(vendor.orderCount) purchase\(vendor.orderCount == 1 ? "" : "s")",
+                detail: "\(vendor.orderCount) order\(vendor.orderCount == 1 ? "" : "s")",
                 similarity: NameSimilarity.score(keeper.name, vendor.name)
             )
         }
@@ -181,7 +181,7 @@ struct CombineVendorsView: View {
 
     var body: some View {
         CombineSheet(
-            kind: "vendor", keeperName: keeper.name, movedThings: "Their purchases", candidates: candidates,
+            kind: "vendor", keeperName: keeper.name, movedThings: "Their orders", candidates: candidates,
             absorbed: keeper.absorbed,
             onSeparate: { entry in withAnimation(.snappy) { _ = try? DuplicateCombiner.separate(entry, from: keeper, in: modelContext) } }
         ) { chosen in

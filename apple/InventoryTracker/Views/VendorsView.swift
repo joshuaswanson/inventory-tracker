@@ -67,7 +67,7 @@ struct VendorsView: View {
                 let isFiltered = filter != .all || !search.isEmpty
                 EmptyState(
                     title: isFiltered ? "No matching vendors" : "No vendors yet",
-                    message: isFiltered ? "Try adjusting your filters or search." : "Add your dental suppliers to track purchases and spending."
+                    message: isFiltered ? "Try adjusting your filters or search." : "Add your dental suppliers to track orders and spending."
                 )
             } else if isWide {
                 DataTable(rows: visible, columns: columns, sort: $sort) { vendor in

@@ -102,8 +102,8 @@ final class ImportAllRun {
                 return .failed("Something looks wrong. Press Import to see more.")
             }
             newItemIDs += result.summary.newItemIDs
-            newPurchases += result.summary.imported
-            return .finished(newPurchases: result.summary.imported)
+            newPurchases += result.summary.importedOrders
+            return .finished(newPurchases: result.summary.importedOrders)
         } catch ImportFailure.signInRequired, ImportFailure.challenge {
             return .needsSignIn
         } catch {

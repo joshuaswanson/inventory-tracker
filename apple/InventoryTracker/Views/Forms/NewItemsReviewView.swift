@@ -40,7 +40,7 @@ struct NewItemsReviewView: View {
                         }
                         .padding(.leading, 26)
                         if expirations[item.id] == nil {
-                            Text("Box not nearby? Leave the date empty for now. You can add it later by editing the purchase on the Purchases page.")
+                            Text("Box not nearby? Leave the date empty for now. You can add it later by editing the order on the Orders page.")
                                 .font(.system(size: 12))
                                 .foregroundStyle(Theme.textTertiary)
                                 .fixedSize(horizontal: false, vertical: true)

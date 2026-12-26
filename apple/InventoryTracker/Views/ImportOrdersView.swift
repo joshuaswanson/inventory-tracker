@@ -88,7 +88,7 @@ struct ImportOrdersView: View {
         return VStack(alignment: .leading, spacing: 10) {
             Text(purchases == 0
                 ? "Nothing new to bring in."
-                : "\(purchases) new purchase\(purchases == 1 ? "" : "s") added\(items == 0 ? "" : ", with \(items) new item\(items == 1 ? "" : "s")").")
+                : "\(purchases) new order\(purchases == 1 ? "" : "s") added\(items == 0 ? "" : ", with \(items) new item\(items == 1 ? "" : "s")").")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.text)
             if needSignIn > 0 {
@@ -132,7 +132,7 @@ struct ImportOrdersView: View {
         let (text, color): (String, Color) = switch status {
         case .waiting: ("Waiting...", Theme.textTertiary)
         case .working: ("Importing...", Theme.primaryDark)
-        case .finished(let newPurchases): (newPurchases == 0 ? "Up to date" : "\(newPurchases) new purchase\(newPurchases == 1 ? "" : "s") added", Theme.green)
+        case .finished(let newPurchases): (newPurchases == 0 ? "Up to date" : "\(newPurchases) new order\(newPurchases == 1 ? "" : "s") added", Theme.green)
         case .needsSignIn: ("Sign in needed", Theme.amber)
         case .failed(let message): (message, Theme.red)
         }

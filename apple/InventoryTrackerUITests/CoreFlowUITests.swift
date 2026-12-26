@@ -56,8 +56,8 @@ final class CoreFlowUITests: XCTestCase {
         expectText("Current Stock")
 
         tapButton("Actions")
-        tapButton("Add Purchase")
-        expectText("New Purchase")
+        tapButton("Add Order")
+        expectText("New Order")
         replaceText(in: "Quantity", with: "10")
         replaceText(in: "Price per Unit", with: "0")
         tapButton("Save")
@@ -100,7 +100,7 @@ final class CoreFlowUITests: XCTestCase {
 
         for quantity in ["5", "3"] {
             tapButton("Actions")
-            tapButton("Add Purchase")
+            tapButton("Add Order")
             replaceText(in: "Quantity", with: quantity)
             replaceText(in: "Price per Unit", with: "1")
             tapButton("Save")

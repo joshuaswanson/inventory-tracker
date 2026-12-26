@@ -251,7 +251,7 @@ private func sampleBackup() -> Backup {
         ]
         let summary = try OrderMerge.merge(lines, from: .supplyClinic, into: context, today: "2026-04-01")
         let item = try #require(try context.fetch(FetchDescriptor<Item>()).first)
-        #expect(summary == OrderImportSummary(imported: 1, duplicates: 0, skipped: 1, newItems: 1, newVendors: 1, newItemIDs: [item.id]))
+        #expect(summary == OrderImportSummary(imported: 1, duplicates: 0, skipped: 1, newItems: 1, newVendors: 1, newItemIDs: [item.id], importedOrderNumbers: ["S-100"]))
         #expect(item.unit == .pack)
         #expect(item.reorderLevel == 0)
         let purchase = try #require(item.purchases?.first)
@@ -284,6 +284,10 @@ private func sampleBackup() -> Backup {
         let first = try OrderMerge.merge(lines, from: .supplyClinic, into: context)
         #expect(first.imported == 3)
         let sources = try context.fetch(FetchDescriptor<Purchase>()).compactMap(\.sourceId).sorted()
+        #expect(first.importedOrders == 1)
+        let purchases = try context.fetch(FetchDescriptor<Purchase>())
+        #expect(Set(purchases.map(\.orderKey)) == ["supplyclinic:S-100"])
+        #expect(purchases.first?.vendor?.orderCount == 1)
         #expect(sources == ["supplyclinic:S-100:GZ-22", "supplyclinic:S-100:GZ-22#2", "supplyclinic:S-100:GZ-22#3"])
 
         let second = try OrderMerge.merge(lines, from: .supplyClinic, into: context)

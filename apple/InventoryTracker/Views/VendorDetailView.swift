@@ -85,10 +85,10 @@ struct VendorDetailView: View {
             }
         }
 
-        DetailSection(title: "Recent Purchases") {
+        DetailSection(title: "Recent Orders") {
             let purchases = Array((vendor.purchases ?? []).sorted { $0.date > $1.date }.prefix(Self.recentLimit))
             if purchases.isEmpty {
-                PlaceholderText("No purchases from this vendor yet.")
+                PlaceholderText("No orders from this vendor yet.")
             } else {
                 VStack(spacing: 0) {
                     ForEach(purchases) { purchase in

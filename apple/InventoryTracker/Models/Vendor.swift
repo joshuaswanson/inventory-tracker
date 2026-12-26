@@ -49,7 +49,7 @@ final class Vendor {
         set { otherNamesText = newValue.joined(separator: "\n") }
     }
 
-    var orderCount: Int { purchases?.count ?? 0 }
+    var orderCount: Int { Set((purchases ?? []).map(\.orderKey)).count }
 
     var lastOrderDate: String? {
         (purchases ?? []).map(\.date).max()

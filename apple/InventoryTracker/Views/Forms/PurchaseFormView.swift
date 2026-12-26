@@ -54,7 +54,7 @@ struct PurchaseFormView: View {
 
     var body: some View {
         FormSheet(
-            title: purchase == nil ? "New Purchase" : "Edit Purchase",
+            title: purchase == nil ? "New Order" : "Edit Order",
             canSave: !itemID.isEmpty && parsedQuantity != nil && parsedPrice != nil && quantityError == nil,
             fitsContentOnMac: true,
             errorMessage: quantityError ?? errorMessage,

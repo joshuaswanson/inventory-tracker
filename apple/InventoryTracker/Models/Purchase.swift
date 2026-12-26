@@ -15,6 +15,12 @@ final class Purchase {
     var sourceId: String?
     var productURL: String = ""
 
+    /// Lines imported from one supplier order share it; anything entered by hand groups by vendor and day.
+    var orderKey: String {
+        let parts = (sourceId ?? "").split(separator: ":", maxSplits: 2)
+        return parts.count == 3 ? "\(parts[0]):\(parts[1])" : "\(vendor?.id ?? ""):\(date)"
+    }
+
     @Relationship(deleteRule: .nullify, inverse: \UsageRecord.batch)
     var usageRecords: [UsageRecord]? = []
 

@@ -227,10 +227,10 @@ struct DashboardView: View {
 
     private func purchasesContent() -> WidgetContent {
         let month = String(Day.today.prefix(7))
-        let thisMonth = purchases.filter { $0.date.hasPrefix(month) }.count
+        let thisMonth = Set(purchases.filter { $0.date.hasPrefix(month) }.map(\.orderKey)).count
         return WidgetContent(
-            systemImage: "cart.fill", tone: .blue, title: "Purchases", value: "\(thisMonth)",
-            caption: "this month, \(purchases.count) in all",
+            systemImage: "cart.fill", tone: .blue, title: "Orders", value: "\(thisMonth)",
+            caption: "this month, \(Set(purchases.map(\.orderKey)).count) in all",
             rows: purchases.prefix(Self.rowLimit).map { purchase in
                 WidgetRow(
                     id: purchase.id, label: purchase.item?.name ?? "Unknown",
@@ -238,9 +238,9 @@ struct DashboardView: View {
                     action: purchase.item.map { openItem($0.id) }
                 )
             },
-            emptyMessage: "No purchases yet.",
+            emptyMessage: "No orders yet.",
             links: [
-                WidgetLink(title: "All Purchases") { router.show(.purchases) },
+                WidgetLink(title: "All Orders") { router.show(.purchases) },
                 WidgetLink(title: "Import Orders") { router.sheet = .importOrders },
             ],
             action: { router.show(.purchases) }
