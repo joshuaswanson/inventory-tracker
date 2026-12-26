@@ -147,7 +147,7 @@ private struct FieldBox: ViewModifier {
 }
 
 enum FieldKeyboard {
-    case text, number, decimal, phone, email
+    case text, number, decimal, phone, email, url
 }
 
 struct ThemedTextField: View {
@@ -181,8 +181,8 @@ struct ThemedTextField: View {
             .onChange(of: isFocused) { if isFocused { onFocus() } }
             #if os(iOS)
             .keyboardType(iosKeyboard)
-            .textInputAutocapitalization(keyboard == .email ? .never : .sentences)
-            .autocorrectionDisabled(keyboard == .email)
+            .textInputAutocapitalization(keyboard == .email || keyboard == .url ? .never : .sentences)
+            .autocorrectionDisabled(keyboard == .email || keyboard == .url)
             #endif
     }
 
@@ -194,6 +194,7 @@ struct ThemedTextField: View {
         case .decimal: .decimalPad
         case .phone: .phonePad
         case .email: .emailAddress
+        case .url: .URL
         }
     }
     #endif

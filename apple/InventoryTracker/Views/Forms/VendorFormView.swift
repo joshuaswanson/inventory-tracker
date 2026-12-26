@@ -10,6 +10,7 @@ struct VendorFormView: View {
     @State private var phone: String
     @State private var email: String
     @State private var address: String
+    @State private var website: String
     @State private var notes: String
     @State private var errorMessage: String?
 
@@ -20,6 +21,7 @@ struct VendorFormView: View {
         _phone = State(initialValue: vendor.map { Format.phone($0.phone) } ?? "")
         _email = State(initialValue: vendor?.email ?? "")
         _address = State(initialValue: vendor?.address ?? "")
+        _website = State(initialValue: vendor?.website ?? "")
         _notes = State(initialValue: vendor?.notes ?? "")
     }
 
@@ -46,6 +48,9 @@ struct VendorFormView: View {
                     ThemedTextField("vendor@example.com", text: $email, keyboard: .email)
                 }
             }
+            LabeledField(title: "Website") {
+                ThemedTextField("example.com", text: $website, keyboard: .url)
+            }
             LabeledField(title: "Address") {
                 ThemedTextField("Street address", text: $address)
             }
@@ -62,11 +67,13 @@ struct VendorFormView: View {
         target.phone = Format.digits(phone)
         target.email = email.trimmingCharacters(in: .whitespacesAndNewlines)
         target.address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        target.website = website.trimmingCharacters(in: .whitespacesAndNewlines)
         target.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         if vendor == nil { modelContext.insert(target) }
         do {
             try modelContext.save()
             dismiss()
+            Task { await VendorLogos.update(in: modelContext) }
         } catch {
             errorMessage = error.localizedDescription
         }

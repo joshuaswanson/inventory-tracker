@@ -15,6 +15,10 @@ final class Vendor {
     var otherNamesText: String = ""
     /// What each absorbed duplicate looked like, kept so it can be separated again.
     var absorbedJSON: String = ""
+    var website: String = ""
+    @Attribute(.externalStorage) var logoData: Data?
+    /// The website the current logo was looked up from.
+    var logoWebsite: String = ""
 
     @Relationship(deleteRule: .nullify, inverse: \Purchase.vendor)
     var purchases: [Purchase]? = []

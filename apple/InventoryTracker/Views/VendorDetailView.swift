@@ -19,7 +19,7 @@ struct VendorDetailView: View {
     }
 
     private func detail(_ vendor: Vendor) -> some View {
-        DetailScreen(title: vendor.name) {
+        DetailScreen(title: vendor.name, image: vendor.logoData) {
             if isWide {
                 Button("Edit") { router.sheet = .vendor(vendor) }
                     .buttonStyle(.themedSecondary)
@@ -64,7 +64,7 @@ struct VendorDetailView: View {
     @ViewBuilder
     private func infoSections(_ vendor: Vendor) -> some View {
         DetailSection(title: "Contact Info") {
-            let hasContact = !vendor.contactName.isEmpty || !vendor.phone.isEmpty || !vendor.email.isEmpty || !vendor.address.isEmpty
+            let hasContact = !vendor.contactName.isEmpty || !vendor.phone.isEmpty || !vendor.email.isEmpty || !vendor.website.isEmpty || !vendor.address.isEmpty
             if hasContact {
                 VStack(spacing: 0) {
                     if !vendor.contactName.isEmpty {
@@ -75,6 +75,11 @@ struct VendorDetailView: View {
                     }
                     if !vendor.email.isEmpty {
                         InfoRow(label: "Email") { VendorEmailLink(email: vendor.email) }
+                    }
+                    if let url = LogoFinder.homeURL(vendor.website) {
+                        InfoRow(label: "Website", showsDivider: !vendor.address.isEmpty) {
+                            Link(url.host() ?? vendor.website, destination: url)
+                        }
                     }
                     if !vendor.address.isEmpty {
                         InfoRow("Address", value: vendor.address, showsDivider: false)

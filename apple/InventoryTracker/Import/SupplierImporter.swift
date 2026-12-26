@@ -31,6 +31,7 @@ enum SupplierImporter {
             try OrderMerge.removePurchasesWithoutACode(from: supplier, in: context)
         }
         await ProductImages.downloadMissing(in: context)
+        await VendorLogos.update(in: context)
         let foundNothingNew = lines.isEmpty && browser.ordersFound > 0
         let warning = foundNothingNew ? nil : ImportWarning.message(
             linesRead: lines.count, summary: summary, previouslyImported: previouslyImported, supplierName: supplier.name

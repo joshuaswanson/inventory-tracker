@@ -29,6 +29,7 @@ nonisolated struct BackupVendor: Codable {
     var createdAt: String
     var otherNames: String?
     var absorbed: String?
+    var website: String?
 }
 
 nonisolated struct BackupPurchase: Codable {
@@ -171,6 +172,7 @@ enum BackupMerge {
             target.createdAt = source.createdAt
             target.otherNamesText = source.otherNames ?? target.otherNamesText
             target.absorbedJSON = source.absorbed ?? target.absorbedJSON
+            target.website = source.website ?? target.website
             if vendors[source.id] == nil { context.insert(target) }
             vendors[source.id] = target
         }
@@ -225,7 +227,7 @@ enum BackupMerge {
                 BackupItem(id: $0.id, name: $0.name, unit: $0.unitRaw, reorderLevel: $0.reorderLevel, isPerishable: $0.isPerishable, storageLocation: $0.storageLocation, notes: $0.notes, createdAt: $0.createdAt, otherNames: $0.otherNamesText.isEmpty ? nil : $0.otherNamesText, absorbed: $0.absorbedJSON.isEmpty ? nil : $0.absorbedJSON, imageURL: $0.imageURL.isEmpty ? nil : $0.imageURL, productNumber: $0.productNumber.isEmpty ? nil : $0.productNumber)
             },
             vendors: try context.fetch(FetchDescriptor<Vendor>(sortBy: [SortDescriptor(\.id)])).map {
-                BackupVendor(id: $0.id, name: $0.name, contactName: $0.contactName, phone: $0.phone, email: $0.email, address: $0.address, notes: $0.notes, createdAt: $0.createdAt, otherNames: $0.otherNamesText.isEmpty ? nil : $0.otherNamesText, absorbed: $0.absorbedJSON.isEmpty ? nil : $0.absorbedJSON)
+                BackupVendor(id: $0.id, name: $0.name, contactName: $0.contactName, phone: $0.phone, email: $0.email, address: $0.address, notes: $0.notes, createdAt: $0.createdAt, otherNames: $0.otherNamesText.isEmpty ? nil : $0.otherNamesText, absorbed: $0.absorbedJSON.isEmpty ? nil : $0.absorbedJSON, website: $0.website.isEmpty ? nil : $0.website)
             },
             purchases: try context.fetch(FetchDescriptor<Purchase>(sortBy: [SortDescriptor(\.id)])).compactMap { purchase in
                 guard let itemID = purchase.item?.id else { return nil }

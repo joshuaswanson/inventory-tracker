@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import SwiftData
 import Testing
@@ -283,11 +284,11 @@ private func sampleBackup() -> Backup {
         let lines = [OrderLine(raw: rawLine(price: "$0.00")), OrderLine(raw: rawLine()), OrderLine(raw: rawLine())]
         let first = try OrderMerge.merge(lines, from: .supplyClinic, into: context)
         #expect(first.imported == 3)
-        let sources = try context.fetch(FetchDescriptor<Purchase>()).compactMap(\.sourceId).sorted()
         #expect(first.importedOrders == 1)
         let purchases = try context.fetch(FetchDescriptor<Purchase>())
         #expect(Set(purchases.map(\.orderKey)) == ["supplyclinic:S-100"])
         #expect(purchases.first?.vendor?.orderCount == 1)
+        let sources = try context.fetch(FetchDescriptor<Purchase>()).compactMap(\.sourceId).sorted()
         #expect(sources == ["supplyclinic:S-100:GZ-22", "supplyclinic:S-100:GZ-22#2", "supplyclinic:S-100:GZ-22#3"])
 
         let second = try OrderMerge.merge(lines, from: .supplyClinic, into: context)
@@ -582,5 +583,58 @@ private func sampleBackup() -> Backup {
         #expect(items.map(\.name) == ["Easy Match Capsules", "Easy Match Capsules 6110B"])
         #expect(items.map(\.productNumber) == ["6110N", "6110B"])
         #expect(items.map { $0.purchases?.count ?? 0 } == [2, 1])
+    }
+}
+
+struct VendorLogoTests {
+    @Test func iconsAreTriedLargestFirstAndResolvedAgainstThePage() throws {
+        let markup = """
+        <link rel="shortcut icon" href="/favicon.ico">
+        <link rel="icon" sizes="32x32" href="/icon-32.png">
+        <link rel="apple-touch-icon" href="https://cdn.example.com/touch.png">
+        <link rel="icon" sizes="196x196" href="icons/big.png?v=1&amp;w=2">
+        <link rel="stylesheet" href="/site.css">
+        """
+        let base = try #require(URL(string: "https://www.example.com/home/"))
+        let icons = LogoFinder.icons(in: markup, base: base).map(\.absoluteString)
+        #expect(icons == [
+            "https://www.example.com/home/icons/big.png?v=1&w=2",
+            "https://cdn.example.com/touch.png",
+            "https://www.example.com/icon-32.png",
+            "https://www.example.com/favicon.ico",
+        ])
+    }
+
+    @Test func headerLogosAreImagesNamedLogo() throws {
+        let markup = #"<img src="/hero.jpg"><img class="header-logo" src="/img/Store Logo.png"><img alt="logo" src="//cdn.example.com/l.svg">"#
+        let base = try #require(URL(string: "https://example.com"))
+        #expect(LogoFinder.headerLogos(in: markup, base: base).map(\.absoluteString) == ["https://example.com/img/Store%20Logo.png", "https://cdn.example.com/l.svg"])
+    }
+
+    @Test func knownSuppliersGetTheirWebsiteWhateverTheNameEnding() {
+        #expect(VendorLogos.knownWebsite(for: "Frontier Dental Supply Inc.") == "frontierdental.com")
+        #expect(VendorLogos.knownWebsite(for: "Benco Dental") == "benco.com")
+        #expect(VendorLogos.knownWebsite(for: "Smile Supply") == nil)
+        #expect(LogoFinder.homeURL("dcdental.com")?.absoluteString == "https://dcdental.com")
+        #expect(LogoFinder.homeURL(" ") == nil)
+    }
+}
+
+struct LightLogoTests {
+    private func image(_ color: CGColor, coverage: Double) throws -> CGImage {
+        let context = try #require(CGContext(data: nil, width: 40, height: 40, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(color)
+        context.fill(CGRect(x: 0, y: 0, width: 40, height: 40 * coverage))
+        return try #require(context.makeImage())
+    }
+
+    @Test func whiteTextOnTransparentIsLight() throws {
+        #expect(LightLogo.isLightOnTransparent(try image(CGColor(red: 1, green: 1, blue: 1, alpha: 1), coverage: 0.5)))
+    }
+
+    @Test func darkLogosAndOpaquePhotosAreLeftAlone() throws {
+        #expect(!LightLogo.isLightOnTransparent(try image(CGColor(red: 0, green: 0.2, blue: 0.6, alpha: 1), coverage: 0.5)))
+        #expect(!LightLogo.isLightOnTransparent(try image(CGColor(red: 1, green: 1, blue: 1, alpha: 1), coverage: 1)))
     }
 }

@@ -24,6 +24,7 @@ struct InventoryTrackerApp: App {
             AutoBackup.run(context: context)
             await Reminders.reschedule(context: context)
             await ProductImages.downloadMissing(in: context)
+            await VendorLogos.update(in: context)
             try? await Task.sleep(for: .seconds(60 * 60))
         }
     }

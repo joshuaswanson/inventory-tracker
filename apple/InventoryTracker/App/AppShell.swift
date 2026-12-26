@@ -320,6 +320,9 @@ struct DetailScreen<Actions: View, Content: View>: View {
                     } else {
                         HStack(spacing: 16) {
                             backButton
+                            if image != nil {
+                                ProductImage(data: image, size: 64)
+                            }
                             titleText.lineLimit(1)
                             Spacer(minLength: 16)
                             HStack(spacing: 8) { actions }
