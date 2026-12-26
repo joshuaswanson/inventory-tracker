@@ -147,10 +147,7 @@ struct ItemsView: View {
                     .lineLimit(1)
             },
             DataColumn("Name", sortKey: .name, weight: 3.4) { row in
-                HStack(spacing: 10) {
-                    ProductThumbnail(data: row.item.imageData, size: 30)
-                    Text(row.item.name).fontWeight(.medium)
-                }
+                Text(row.item.name).fontWeight(.medium)
             },
             DataColumn("Stock", sortKey: .stock, weight: 1.5) { row in
                 StockBar(
@@ -192,19 +189,16 @@ struct ItemsView: View {
             router.open(.item(row.item.id))
         } content: {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    ProductThumbnail(data: row.item.imageData, size: 36)
-                    VStack(alignment: .leading, spacing: 2) {
-                        if !row.item.productNumber.isEmpty {
-                            Text(row.item.productNumber)
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(Theme.textSecondary)
-                        }
-                        Text(row.item.name)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Theme.text)
-                            .multilineTextAlignment(.leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    if !row.item.productNumber.isEmpty {
+                        Text(row.item.productNumber)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(Theme.textSecondary)
                     }
+                    Text(row.item.name)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                        .multilineTextAlignment(.leading)
                 }
                 StockBar(
                     stock: row.metrics.currentInventory,

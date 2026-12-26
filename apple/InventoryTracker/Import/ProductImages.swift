@@ -81,21 +81,3 @@ struct ProductImage: View {
         }
     }
 }
-
-/// A product picture, or a plain tile of the same size so names stay lined up.
-struct ProductThumbnail: View {
-    let data: Data?
-    var size: CGFloat
-
-    var body: some View {
-        if data.flatMap(PlatformImage.init(data:)) != nil {
-            ProductImage(data: data, size: size)
-        } else {
-            Image(systemName: "shippingbox")
-                .font(.system(size: size * 0.42))
-                .foregroundStyle(Theme.textSecondary.opacity(0.5))
-                .frame(width: size, height: size)
-                .background(Theme.borderLight, in: RoundedRectangle(cornerRadius: size * 0.18))
-        }
-    }
-}
