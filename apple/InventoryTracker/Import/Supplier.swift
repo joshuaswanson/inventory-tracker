@@ -108,6 +108,8 @@ nonisolated extension Supplier {
               quantity: text(line, ".suborder-item-quantity"),
               unitPrice: text(line, ".suborder-item-unit-price"),
               status: text(line, ".suborder-item-status"),
+              productURL: line.querySelector('a[href^="/items/"]') ? new URL(line.querySelector('a[href^="/items/"]').getAttribute("href"), location.origin).href : "",
+              imageURL: line.querySelector(".suborder-item-image img")?.src ?? "",
             });
           }
         }
@@ -290,6 +292,18 @@ nonisolated extension Supplier {
           return response.json();
         };
         const lines = [];
+        const products = {};
+        const keep = (known, line) => {
+          const code = line.manuCode || line.name;
+          if (!known || knownProducts.includes(code)) {
+            products[code] = { number: line.manuCode || undefined, url: line.productURL || undefined, image: line.imageURL || undefined };
+          }
+          if (!known) lines.push(line);
+        };
+        const firstImage = (images) => {
+          const found = JSON.stringify(images ?? {}).match(/"url":"([^"]+)"/);
+          return found ? encodeURI(JSON.parse(`"${found[1]}"`)) : "";
+        };
         let ordersFound = 0;
         try {
           for (let page = 1; page <= 25; page++) {
@@ -297,13 +311,14 @@ nonisolated extension Supplier {
             const records = list.records ?? [];
             ordersFound += records.length;
             for (const record of records) {
-              if (knownOrders.includes(record.tranid)) continue;
+              const known = knownOrders.includes(record.tranid);
+              if (known && knownProducts.length === 0) continue;
               const order = await get(`internalid=${record.internalid}&recordtype=${record.recordtype}`);
               const [month, day, year] = String(order.trandate).split("/");
               for (const line of order.lines ?? []) {
                 const item = line.item ?? {};
                 const number = String(item.displayname ?? "").match(/^(\S+) - /);
-                lines.push({
+                keep(known, {
                   date: `${month.padStart(2, "0")}/${day.padStart(2, "0")}/${year}`,
                   vendor: "Elevate Oral Care",
                   suborderNumber: String(order.tranid),
@@ -312,6 +327,8 @@ nonisolated extension Supplier {
                   quantity: String(line.quantity ?? ""),
                   unitPrice: line.rate_formatted ?? "",
                   status: order.status?.name ?? "",
+                  productURL: item.urlcomponent ? `${location.origin}/${item.urlcomponent}` : "",
+                  imageURL: firstImage(item.itemimages_detail),
                 });
               }
             }
@@ -321,7 +338,7 @@ nonisolated extension Supplier {
           if (signedOut) return JSON.stringify({ signedOut: true, ordersFound: 0, lines: [] });
           throw error;
         }
-        return JSON.stringify({ ordersFound, lines });
+        return JSON.stringify({ ordersFound, lines, products });
         """#
     )
 }
@@ -566,31 +583,50 @@ nonisolated extension Supplier {
         }
         const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
         const lines = [];
+        const products = {};
+        const keep = (known, line) => {
+          const code = line.manuCode || line.name;
+          if (!known || knownProducts.includes(code)) {
+            products[code] = { number: line.manuCode || undefined, url: line.productURL || undefined, image: line.imageURL || undefined };
+          }
+          if (!known) lines.push(line);
+        };
+        const plain = (text) => text.toLowerCase().replace(/[®™]/g, "").replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim();
+        const families = [...document.querySelectorAll("a[href$='.aspx']")]
+          .filter((link) => /^\/[^/]+\/[^/]+\.aspx$/i.test(link.pathname))
+          .map((link) => ({ name: plain(link.textContent), url: link.href }))
+          .filter((family) => family.name)
+          .sort((first, second) => second.name.length - first.name.length);
+        const familyPage = (name) => families.find((family) => `${plain(name)} `.startsWith(`${family.name} `))?.url ?? "";
         const orders = [...document.querySelectorAll("article.order")];
         for (const order of orders) {
           const text = order.textContent.replace(/\s+/g, " ");
           const placed = text.match(/Placed (\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4})/);
           const panel = order.closest("[id^='exp-']");
           const orderNumber = panel ? panel.id.replace(/^exp-/, "") : (text.match(/Order (\S+)/) ?? [])[1] ?? "";
-          if (knownOrders.includes(orderNumber)) continue;
+          const known = knownOrders.includes(orderNumber);
+          if (known && knownProducts.length === 0) continue;
           const date = placed
             ? `${String(months.indexOf(placed[2].toLowerCase()) + 1).padStart(2, "0")}/${placed[1].padStart(2, "0")}/${placed[3]}`
             : "";
           for (const item of order.querySelectorAll(".items .item .meta")) {
             const meta = item.querySelector("small")?.textContent ?? "";
-            lines.push({
+            const name = (item.querySelector("strong")?.textContent ?? "").trim();
+            keep(known, {
               date,
               vendor: "Kettenbach",
               suborderNumber: orderNumber,
-              name: (item.querySelector("strong")?.textContent ?? "").trim(),
+              name,
               manuCode: ((meta.match(/SKU\s+([^•]+)/) ?? [])[1] ?? "").trim(),
               quantity: (meta.match(/Qty\s+(\d+)/) ?? [])[1] ?? "",
               unitPrice: (meta.match(/Price\s+(\$[\d,.]+)/) ?? [])[1] ?? "",
               status: "",
+              productURL: familyPage(name),
+              imageURL: item.closest(".item")?.querySelector("img")?.src ?? "",
             });
           }
         }
-        return JSON.stringify({ ordersFound: orders.length, lines });
+        return JSON.stringify({ ordersFound: orders.length, lines, products });
         """#
     )
 
@@ -622,6 +658,14 @@ nonisolated extension Supplier {
           return (value?.textContent ?? "").replace(/\s+/g, " ").trim();
         };
         const lines = [];
+        const products = {};
+        const keep = (known, line) => {
+          const code = line.manuCode || line.name;
+          if (!known || knownProducts.includes(code)) {
+            products[code] = { number: line.manuCode || undefined, url: line.productURL || undefined, image: line.imageURL || undefined };
+          }
+          if (!known) lines.push(line);
+        };
         let ordersFound = 0;
         const seen = new Set();
         for (let page = 0; page < 40; page++) {
@@ -639,8 +683,9 @@ nonisolated extension Supplier {
           for (const orderNumber of orderNumbers) {
             seen.add(orderNumber);
             ordersFound += 1;
-            if (knownOrders.includes(orderNumber)) continue;
-            unseen += 1;
+            const known = knownOrders.includes(orderNumber);
+            if (known && knownProducts.length === 0) continue;
+            if (!known) unseen += 1;
             const order = (await parse(`${location.origin}/my-account/order/${orderNumber}`)).document;
             const date = toDate(labelled(order, "Date Placed"));
             const status = (order.body.textContent.match(/Status:\s*([A-Za-z ]+?)\s{2,}/) ?? [])[1] ?? "";
@@ -655,7 +700,8 @@ nonisolated extension Supplier {
               const amount = total ? Number(total.replace(/[$,]/g, "")) : NaN;
               const name = [...item.querySelectorAll("a")]
                 .find((link) => !link.classList.contains("returnPolicy") && !link.className.includes("track") && link.textContent.trim());
-              lines.push({
+              const link = name?.getAttribute("href") ?? "";
+              keep(known, {
                 date,
                 vendor: "TDSC",
                 suborderNumber: orderNumber,
@@ -664,12 +710,13 @@ nonisolated extension Supplier {
                 quantity: String(quantity || ""),
                 unitPrice: quantity > 0 && !Number.isNaN(amount) ? `$${(amount / quantity).toFixed(2)}` : "",
                 status,
+                productURL: link.startsWith("/") ? new URL(link, location.origin).href : "",
               });
             }
           }
-          if (unseen === 0) break;
+          if (unseen === 0 && knownProducts.length === 0) break;
         }
-        return JSON.stringify({ ordersFound, lines });
+        return JSON.stringify({ ordersFound, lines, products });
         """#
     )
 

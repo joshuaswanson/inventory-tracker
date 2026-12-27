@@ -10,7 +10,8 @@ private let orderPage = """
     <div class="suborder-vendor"><span>Items from</span> <span>Acme Dental</span></div>
     <div class="suborder-number">#S-100</div>
     <div class="historical-suborder-item">
-      <div class="suborder-item-name">CSR Wrap 20" x 20" &amp; Tape</div>
+      <div class="suborder-item-image"><img src="https://cdn.example/small_thumb_wrap.webp"></div>
+      <div class="suborder-item-name"><a href="/items/152093">CSR Wrap 20" x 20" &amp; Tape</a></div>
       <div class="suborder-item-manu"><span>Manu Code:</span><span>GZ-22</span></div>
       <div class="suborder-item-quantity">Qty: 3</div>
       <div class="suborder-item-unit-price">$1,204.50</div>
@@ -33,7 +34,7 @@ private let orderPage = """
 @Suite struct SupplierBrowserTests {
     @Test func scriptReadsOrderLinesFromARealWebView() async throws {
         let browser = SupplierBrowser(supplier: .supplyClinic)
-        try await browser.loadHTML(orderPage)
+        try await browser.loadHTML(orderPage, baseURL: URL(string: "https://store.example/"))
         let lines = try await browser.extractLines()
 
         #expect(lines.count == 2)
@@ -48,6 +49,9 @@ private let orderPage = """
         #expect(first.status == "Delivered")
         #expect(lines[1].vendor == "Benco")
         #expect(lines[1].manuCode == "")
+        #expect(first.productURL == "https://store.example/items/152093")
+        #expect(first.imageURL == "https://cdn.example/small_thumb_wrap.webp")
+        #expect(lines[1].productURL.isEmpty)
     }
 
     @Test func credentialsReachTheSignInFormExactly() async throws {
@@ -219,6 +223,26 @@ private let orderPage = """
         #expect(requests == 2)
     }
 
+    @Test func elevateRereadsKnownOrdersOnlyForProductLinksAndPictures() async throws {
+        let page = """
+        <html><body><script>
+        window.fetch = async (address) => {
+          const body = address.includes("internalid=")
+            ? { tranid: "SO1", trandate: "2/5/2026", lines: [{ quantity: 1, rate_formatted: "$10.00", item: {
+                displayname: "635000100 - Arrest Blue", urlcomponent: "Advantage-Arrest",
+                itemimages_detail: { "AA 8ml": { url: "https://store.example/SCA/Arrest Blue.png" } } } }] }
+            : { totalRecordsFound: 1, records: [{ internalid: "11", recordtype: "salesorder", tranid: "SO1" }] };
+          return { ok: true, status: 200, json: async () => body };
+        };
+        </script></body></html>
+        """
+        let browser = SupplierBrowser(supplier: .elevate)
+        try await browser.loadHTML(page, baseURL: URL(string: "https://store.example/"))
+        let lines = try await browser.collectFromService(knownOrders: ["SO1"], knownProducts: ["635000100"])
+        #expect(lines.isEmpty)
+        #expect(browser.products["635000100"] == ProductInfo(number: "635000100", url: "https://store.example/Advantage-Arrest", image: "https://store.example/SCA/Arrest%20Blue.png"))
+    }
+
     @Test func elevateReportsAnExpiredSession() async throws {
         let page = "<html><body><script>window.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });</script></body></html>"
         let browser = SupplierBrowser(supplier: .elevate)
@@ -315,6 +339,31 @@ private let orderPage = """
         #expect(lines[1].unitPrice == 64)
     }
 
+    @Test func kettenbachLinksEachLineToItsProductFamilyPage() async throws {
+        let page = """
+        <html><body><nav><a href="https://store.example/panasil/panasil.aspx">Panasil®</a>
+          <a href="https://store.example/visalyscemcore/visalyscemcore.aspx">Visalys® CemCore</a>
+          <a href="https://store.example/visalystemp/visalystemp.aspx">Visalys® Temp (10:1)</a><a href="/orders.aspx">Order History</a></nav>
+        <div id="exp-KB100"><article class="order card"><div>Order KB100 Placed 29 SEP 2026</div><div class="items">
+          <div class="item"><img src="https://store.example/images/13571_1.jpg"><div class="meta"><strong>Visalys CemCore Normal pack</strong><small>Qty 1 • SKU 13571 • Price $10.00</small></div></div>
+          <div class="item"><div class="meta"><strong>Visalys Temp Shade A2</strong><small>Qty 1 • SKU 13600 • Price $10.00</small></div></div>
+        </div></article></div>
+        <div id="exp-KB099"><article class="order card"><div>Order KB099 Placed 3 JAN 2026</div><div class="items">
+          <div class="item"><div class="meta"><strong>Panasil Tray Soft</strong><small>Qty 2 • SKU 11141 • Price $64.00</small></div></div>
+          <div class="item"><div class="meta"><strong>Old Thing</strong><small>Qty 1 • SKU 1 • Price $1.00</small></div></div>
+        </div></article></div></body></html>
+        """
+        let browser = SupplierBrowser(supplier: .kettenbach)
+        try await browser.loadHTML(page, baseURL: URL(string: "https://store.example/"))
+        let lines = try await browser.collectFromService(knownOrders: ["KB099"], knownProducts: ["11141"])
+        #expect(lines.map(\.manuCode) == ["13571", "13600"])
+        #expect(lines[0].productURL == "https://store.example/visalyscemcore/visalyscemcore.aspx")
+        #expect(lines[0].imageURL == "https://store.example/images/13571_1.jpg")
+        #expect(lines[1].productURL == "https://store.example/visalystemp/visalystemp.aspx")
+        #expect(browser.products["11141"]?.url == "https://store.example/panasil/panasil.aspx")
+        #expect(browser.products["1"] == nil)
+    }
+
     @Test func kettenbachSignedOutPageAsksForSignIn() async throws {
         let browser = SupplierBrowser(supplier: .kettenbach)
         try await browser.loadHTML("<html><body><a class='sign-in-button-a'>Sign In</a>Loading orders…</body></html>")
@@ -398,6 +447,31 @@ private let orderPage = """
         #expect(first.quantity == 2)
         #expect(first.unitPrice == 614.6)
         #expect(first.status == "Completed")
+    }
+
+    @Test func tdscRereadsKnownOrdersOnlyForProductLinks() async throws {
+        let page = """
+        <html><body><script>
+        const order = (code) => `<div><span class="item-label">Date Placed</span><span>Oct 9, 2026</span></div>
+          <div class="row"><div class="details"><a href="/Dental/Gloves/p/${code}">Gloves</a><div class="order-details__mfr-container">MFR #: ${code}</div>
+          <div>$10.00</div><span class="order-details__item-qty">Qty: 1</span></div></div>`;
+        const pages = {
+          "orders?page=0": '<a href="/my-account/order/2002">x</a><a href="/my-account/order/1001">x</a>',
+          "order/2002": order("555"),
+          "order/1001": order("777"),
+        };
+        window.fetch = async (address) => {
+          const key = Object.keys(pages).find((candidate) => address.includes(candidate));
+          return { ok: true, status: 200, url: address, text: async () => pages[key] ?? "" };
+        };
+        </script></body></html>
+        """
+        let browser = SupplierBrowser(supplier: .tdsc)
+        try await browser.loadHTML(page, baseURL: URL(string: "https://store.example/"))
+        let lines = try await browser.collectFromService(knownOrders: ["1001"], knownProducts: ["777"])
+        #expect(lines.map(\.manuCode) == ["555"])
+        #expect(lines.first?.productURL == "https://store.example/Dental/Gloves/p/555")
+        #expect(browser.products["777"] == ProductInfo(number: "777", url: "https://store.example/Dental/Gloves/p/777"))
     }
 
     @Test func frontierFollowsTheOrdersLinkAndSkipsMarketingInserts() async throws {
