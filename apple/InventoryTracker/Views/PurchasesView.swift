@@ -92,7 +92,7 @@ struct PurchasesView: View {
     var body: some View {
         let visible = visiblePurchases
 
-        Screen(title: "Orders", searchPrompt: "Search by item or vendor...", search: $search) {
+        Screen(title: "Orders", searchPrompt: "Search by item, vendor or product #...", search: $search) {
             if isWide {
                 Button("Spending") { router.sheet = .spending }
                     .buttonStyle(.themedSecondary)
@@ -130,19 +130,27 @@ struct PurchasesView: View {
 
     private var visiblePurchases: [Purchase] {
         let query = search.lowercased()
+        let compactQuery = Self.compact(search)
         return purchases
             .filter { purchase in
                 query.isEmpty
                     || (purchase.item?.name.lowercased().contains(query) ?? false)
                     || (purchase.vendor?.name.lowercased().contains(query) ?? false)
+                    || purchase.productNumber.lowercased().contains(query)
+                    || (!compactQuery.isEmpty && Self.compact(purchase.productNumber).contains(compactQuery))
             }
             .sorted(by: isOrdered)
+    }
+
+    private static func compact(_ text: String) -> String {
+        String(text.lowercased().filter { $0.isLetter || $0.isNumber })
     }
 
     private func isOrdered(_ first: Purchase, _ second: Purchase) -> Bool {
         let ascending = sort.ascending
         switch sort.key {
         case .date: return ordered(first.date, second.date, ascending: ascending)
+        case .received: return ordered(first.receivedDate ?? "", second.receivedDate ?? "", ascending: ascending)
         case .item: return orderedText(first.item?.name ?? "", second.item?.name ?? "", ascending: ascending)
         case .vendor: return orderedText(first.vendor?.name ?? "", second.vendor?.name ?? "", ascending: ascending)
         case .quantity: return ordered(first.quantity, second.quantity, ascending: ascending)
@@ -150,7 +158,6 @@ struct PurchasesView: View {
         case .total: return ordered(first.totalCost, second.totalCost, ascending: ascending)
         case .productNumber: return orderedText(first.productNumber, second.productNumber, ascending: ascending)
         case .expiration: return ordered(first.expirationDate ?? "", second.expirationDate ?? "", ascending: ascending)
-        case .received: return ordered(first.receivedDate ?? "", second.receivedDate ?? "", ascending: ascending)
         }
     }
 
@@ -159,19 +166,19 @@ struct PurchasesView: View {
             DataColumn("Order Date", sortKey: .date, weight: 1.15, isNumeric: true) { purchase in
                 Text(Format.longDate(purchase.date))
             },
-            DataColumn("Item", sortKey: .item, weight: 2.8) { purchase in
-                if let item = purchase.item {
-                    TextLinkButton(title: item.name, weight: .medium) { router.open(.item(item.id)) }
-                } else {
-                    Text("Unknown")
-                }
-            },
             DataColumn("Received", sortKey: .received, weight: 0.85) { purchase in
                 ReceivedDateCell(purchase: purchase)
             },
             DataColumn("Product #", sortKey: .productNumber, weight: 1) { purchase in
                 Text(purchase.productNumber.isEmpty ? Format.missing : purchase.productNumber)
                     .foregroundStyle(Theme.textSecondary)
+            },
+            DataColumn("Item", sortKey: .item, weight: 2.8) { purchase in
+                if let item = purchase.item {
+                    TextLinkButton(title: item.name, weight: .medium) { router.open(.item(item.id)) }
+                } else {
+                    Text("Unknown")
+                }
             },
             DataColumn("Vendor", sortKey: .vendor, weight: 1.4) { purchase in
                 if let vendor = purchase.vendor {
