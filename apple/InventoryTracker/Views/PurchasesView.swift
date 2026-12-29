@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 
 private enum PurchaseSortKey {
-    case date, item, vendor, quantity, price, total, productNumber, expiration
+    case date, received, item, vendor, quantity, price, total, productNumber, expiration
 }
 
 private struct PurchaseExpiration: View {
@@ -19,6 +19,45 @@ private struct PurchaseExpiration: View {
         } else {
             Text(Format.missing)
         }
+    }
+}
+
+private struct ReceivedDateCell: View {
+    let purchase: Purchase
+    @Environment(\.modelContext) private var modelContext
+    @State private var isPicking = false
+
+    var body: some View {
+        TextLinkButton(
+            title: purchase.receivedDate.map { Format.shortDate($0) } ?? "Add",
+            color: purchase.receivedDate == nil ? Theme.textTertiary : Theme.text
+        ) { isPicking = true }
+        .popover(isPresented: $isPicking) {
+            VStack(spacing: 10) {
+                DatePicker("", selection: day, displayedComponents: .date)
+                    .labelsHidden()
+                    .datePickerStyle(.graphical)
+                    .tint(Theme.primary)
+                if purchase.receivedDate != nil {
+                    Button("Clear") { set(nil) }
+                        .buttonStyle(.themedSecondary)
+                }
+            }
+            .padding(14)
+        }
+    }
+
+    private var day: Binding<Date> {
+        Binding(
+            get: { purchase.receivedDate.flatMap { Day.localDate(from: $0) } ?? Date() },
+            set: { set(Day.string(from: $0)) }
+        )
+    }
+
+    private func set(_ received: String?) {
+        purchase.receivedDate = received
+        try? modelContext.save()
+        isPicking = false
     }
 }
 
@@ -111,12 +150,13 @@ struct PurchasesView: View {
         case .total: return ordered(first.totalCost, second.totalCost, ascending: ascending)
         case .productNumber: return orderedText(first.productNumber, second.productNumber, ascending: ascending)
         case .expiration: return ordered(first.expirationDate ?? "", second.expirationDate ?? "", ascending: ascending)
+        case .received: return ordered(first.receivedDate ?? "", second.receivedDate ?? "", ascending: ascending)
         }
     }
 
     private var columns: [DataColumn<Purchase, PurchaseSortKey>] {
         [
-            DataColumn("Date", sortKey: .date, weight: 1.15, isNumeric: true) { purchase in
+            DataColumn("Order Date", sortKey: .date, weight: 1.15, isNumeric: true) { purchase in
                 Text(Format.longDate(purchase.date))
             },
             DataColumn("Item", sortKey: .item, weight: 2.8) { purchase in
@@ -125,6 +165,13 @@ struct PurchasesView: View {
                 } else {
                     Text("Unknown")
                 }
+            },
+            DataColumn("Received", sortKey: .received, weight: 0.85) { purchase in
+                ReceivedDateCell(purchase: purchase)
+            },
+            DataColumn("Product #", sortKey: .productNumber, weight: 1) { purchase in
+                Text(purchase.productNumber.isEmpty ? Format.missing : purchase.productNumber)
+                    .foregroundStyle(Theme.textSecondary)
             },
             DataColumn("Vendor", sortKey: .vendor, weight: 1.4) { purchase in
                 if let vendor = purchase.vendor {
@@ -141,10 +188,6 @@ struct PurchasesView: View {
             },
             DataColumn("Total", sortKey: .total, weight: 0.8, isNumeric: true) { purchase in
                 Text(Format.currency(purchase.totalCost)).fontWeight(.medium)
-            },
-            DataColumn("Product #", sortKey: .productNumber, weight: 1) { purchase in
-                Text(purchase.productNumber.isEmpty ? Format.missing : purchase.productNumber)
-                    .foregroundStyle(Theme.textSecondary)
             },
             DataColumn("Expires", sortKey: .expiration, weight: 0.7) { purchase in
                 PurchaseExpiration(expirationDate: purchase.expirationDate)

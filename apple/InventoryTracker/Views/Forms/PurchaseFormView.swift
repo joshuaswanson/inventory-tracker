@@ -16,6 +16,7 @@ struct PurchaseFormView: View {
     @State private var price: String
     @State private var productNumber: String
     @State private var expirationDate: String?
+    @State private var receivedDate: String?
     @State private var notes: String
     @State private var errorMessage: String?
 
@@ -28,6 +29,7 @@ struct PurchaseFormView: View {
         _price = State(initialValue: purchase.map { "\($0.pricePerUnit)" } ?? "")
         _productNumber = State(initialValue: purchase?.productNumber ?? "")
         _expirationDate = State(initialValue: purchase?.expirationDate)
+        _receivedDate = State(initialValue: purchase?.receivedDate)
         _notes = State(initialValue: purchase?.notes ?? "")
     }
 
@@ -73,8 +75,13 @@ struct PurchaseFormView: View {
                     ForEach(sortedVendors) { Text($0.name).tag($0.id) }
                 }
             }
-            LabeledField(title: "Date") {
-                DayField(day: $date)
+            FieldRow {
+                LabeledField(title: "Order Date") {
+                    DayField(day: $date)
+                }
+                LabeledField(title: "Received") {
+                    OptionalDayField(day: $receivedDate)
+                }
             }
             FieldRow {
                 LabeledField(title: "Quantity", isRequired: true) {
@@ -137,6 +144,7 @@ struct PurchaseFormView: View {
         target.pricePerUnit = price
         target.productNumber = productNumber.trimmingCharacters(in: .whitespacesAndNewlines)
         target.expirationDate = expirationDate
+        target.receivedDate = receivedDate
         target.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             try modelContext.save()

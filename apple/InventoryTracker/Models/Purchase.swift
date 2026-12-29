@@ -11,6 +11,7 @@ final class Purchase {
     var pricePerUnit: Double = 0
     var productNumber: String = ""
     var expirationDate: String?
+    var receivedDate: String?
     var notes: String = ""
     var sourceId: String?
     var productURL: String = ""

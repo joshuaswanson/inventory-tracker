@@ -41,6 +41,7 @@ nonisolated struct BackupPurchase: Codable {
     var pricePerUnit: Double
     var lotNumber: String
     var expirationDate: String?
+    var receivedDate: String?
     var notes: String
     var sourceId: String?
     var productURL: String?
@@ -193,6 +194,7 @@ enum BackupMerge {
             target.pricePerUnit = source.pricePerUnit
             target.productNumber = source.lotNumber
             target.expirationDate = source.expirationDate?.isEmpty == false ? source.expirationDate : nil
+            target.receivedDate = source.receivedDate?.isEmpty == false ? source.receivedDate : nil
             target.notes = source.notes
             target.sourceId = source.sourceId
             target.productURL = source.productURL ?? target.productURL
@@ -231,7 +233,7 @@ enum BackupMerge {
             },
             purchases: try context.fetch(FetchDescriptor<Purchase>(sortBy: [SortDescriptor(\.id)])).compactMap { purchase in
                 guard let itemID = purchase.item?.id else { return nil }
-                return BackupPurchase(id: purchase.id, date: purchase.date, itemId: itemID, vendorId: purchase.vendor?.id, quantity: purchase.quantity, pricePerUnit: purchase.pricePerUnit, lotNumber: purchase.productNumber, expirationDate: purchase.expirationDate, notes: purchase.notes, sourceId: purchase.sourceId, productURL: purchase.productURL.isEmpty ? nil : purchase.productURL)
+                return BackupPurchase(id: purchase.id, date: purchase.date, itemId: itemID, vendorId: purchase.vendor?.id, quantity: purchase.quantity, pricePerUnit: purchase.pricePerUnit, lotNumber: purchase.productNumber, expirationDate: purchase.expirationDate, receivedDate: purchase.receivedDate, notes: purchase.notes, sourceId: purchase.sourceId, productURL: purchase.productURL.isEmpty ? nil : purchase.productURL)
             },
             usage: try context.fetch(FetchDescriptor<UsageRecord>(sortBy: [SortDescriptor(\.id)])).compactMap { record in
                 guard let itemID = record.item?.id else { return nil }
