@@ -328,6 +328,19 @@ private func sampleBackup() -> Backup {
         #expect(renumbered == [item.id])
     }
 
+    @Test func elevateDescriptionsUsedAsProductNumbersAreShortenedToTheirCatalogNumber() throws {
+        let context = ModelContext(try InventoryStore.makeContainer(inMemory: true))
+        let description = "FluoriMax Varnish Kit Mint 6301MT110"
+        try OrderMerge.merge([OrderLine(raw: rawLine(name: "FluoriMax Varnish - Mint", manuCode: description))], from: .elevate, into: context)
+        let item = try #require(try context.fetch(FetchDescriptor<Item>()).first)
+        #expect(item.productNumber == description)
+        let renumbered = try OrderMerge.shortenDescriptionNumbers(in: context)
+        #expect(item.productNumber == "6301MT110")
+        #expect(item.purchases?.first?.productNumber == "6301MT110")
+        #expect(renumbered == [item.id])
+        #expect(try OrderMerge.shortenDescriptionNumbers(in: context).isEmpty)
+    }
+
     @Test func aNumberSignInTheNameIsKeptInTheSupplierCode() throws {
         let context = ModelContext(try InventoryStore.makeContainer(inMemory: true))
         let bands = OrderLine(raw: rawLine(name: "Tofflemire type #13 Bands", manuCode: ""))

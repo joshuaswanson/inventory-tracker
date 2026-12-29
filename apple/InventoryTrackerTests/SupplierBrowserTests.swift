@@ -196,7 +196,8 @@ private let orderPage = """
           const body = address.includes("internalid=")
             ? { tranid: "SO2", trandate: "2/5/2026", status: { name: "Billed" }, lines: [
                 { quantity: 2, rate_formatted: "$1,230.00", item: { itemid: "raw id", displayname: "635000100 - Arrest Blue", storedisplayname2: "Advantage Arrest 8ml" } },
-                { quantity: 1, rate_formatted: "$0.00", item: { itemid: "SAMPLE" } } ] }
+                { quantity: 1, rate_formatted: "$0.00", item: { itemid: "SAMPLE" } },
+                { quantity: 1, rate_formatted: "$40.00", item: { itemid: "FluoriMax Varnish Kit Mint 6301MT110" } } ] }
             : { totalRecordsFound: 2, records: [
                 { internalid: "11", recordtype: "salesorder", tranid: "SO1" },
                 { internalid: "22", recordtype: "salesorder", tranid: "SO2" } ] };
@@ -209,7 +210,7 @@ private let orderPage = """
         let lines = try await browser.collectFromService(knownOrders: ["SO1"])
 
         #expect(browser.ordersFound == 2)
-        #expect(lines.count == 2)
+        #expect(lines.count == 3)
         let first = try #require(lines.first)
         #expect(first.date == "2026-02-05")
         #expect(first.vendor == "Elevate Oral Care")
@@ -219,6 +220,7 @@ private let orderPage = """
         #expect(first.quantity == 2)
         #expect(first.unitPrice == 1230)
         #expect(lines[1].manuCode == "SAMPLE")
+        #expect(lines[2].manuCode == "6301MT110")
         let requests = try await browser.webView.evaluateJavaScript("window.requests.length") as? Int
         #expect(requests == 2)
     }

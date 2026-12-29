@@ -318,12 +318,14 @@ nonisolated extension Supplier {
               for (const line of order.lines ?? []) {
                 const item = line.item ?? {};
                 const number = String(item.displayname ?? "").match(/^(\S+) - /);
+                const itemID = String(item.itemid ?? "");
+                const trailing = itemID.match(/ (\S*\d\S*)$/);
                 keep(known, {
                   date: `${month.padStart(2, "0")}/${day.padStart(2, "0")}/${year}`,
                   vendor: "Elevate Oral Care",
                   suborderNumber: String(order.tranid),
                   name: item.storedisplayname2 || item.displayname || item.itemid || "",
-                  manuCode: number ? number[1] : String(item.itemid ?? ""),
+                  manuCode: number ? number[1] : trailing && trailing[1].length >= 5 ? trailing[1] : itemID,
                   quantity: String(line.quantity ?? ""),
                   unitPrice: line.rate_formatted ?? "",
                   status: order.status?.name ?? "",

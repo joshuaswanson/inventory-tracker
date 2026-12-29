@@ -19,6 +19,9 @@ struct InventoryTrackerApp: App {
 
     private static func keepUp(_ context: ModelContext) async {
         AutoBackup.run(context: context)
+        if let renumbered = try? OrderMerge.shortenDescriptionNumbers(in: context) {
+            try? ProductNumbers.combineShared(involving: renumbered, in: context)
+        }
         try? ProductNumbers.assign(in: context)
         while !Task.isCancelled {
             AutoBackup.run(context: context)

@@ -284,6 +284,32 @@ enum OrderMerge {
         if let item = purchase.item, !image.isEmpty, item.imageURL.isEmpty || (item.imageData?.count ?? 0) < 1_000 { item.imageURL = image }
     }
 
+    /// Elevate sometimes sends only a description such as "FluoriMax Varnish Mint 6301MT110",
+    /// whose last word is the catalog number.
+    static func catalogNumber(endingDescription description: String) -> String? {
+        guard description.contains(" "), let last = description.split(separator: " ").last,
+              last.count >= 5, last.contains(where: \.isNumber) else { return nil }
+        return String(last)
+    }
+
+    /// Replaces Elevate product numbers that are whole descriptions with their catalog number and
+    /// returns the items whose product number changed.
+    @discardableResult
+    static func shortenDescriptionNumbers(in context: ModelContext) throws -> Set<String> {
+        var renumbered: Set<String> = []
+        for purchase in try context.fetch(FetchDescriptor<Purchase>()) {
+            guard let code = supplierCode(of: purchase, from: .elevate), purchase.productNumber == code,
+                  let number = catalogNumber(endingDescription: code) else { continue }
+            if let item = purchase.item, item.productNumber == code {
+                item.productNumber = number
+                renumbered.insert(item.id)
+            }
+            purchase.productNumber = number
+        }
+        if context.hasChanges { try context.save() }
+        return renumbered
+    }
+
     /// The supplier's catalog number for an imported purchase, read from the end of its source ID.
     static func supplierCode(of purchase: Purchase, from supplier: Supplier) -> String? {
         guard let source = purchase.sourceId, source.hasPrefix("\(supplier.id):") else { return nil }
