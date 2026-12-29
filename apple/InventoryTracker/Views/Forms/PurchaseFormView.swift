@@ -80,7 +80,7 @@ struct PurchaseFormView: View {
                     DayField(day: $date)
                 }
                 LabeledField(title: "Received") {
-                    OptionalDayField(day: $receivedDate)
+                    PastDayButton(day: receivedDate, emptyTitle: "Not yet", fillsField: true) { receivedDate = $0 }
                 }
             }
             FieldRow {

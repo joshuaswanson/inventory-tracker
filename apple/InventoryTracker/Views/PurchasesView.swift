@@ -25,39 +25,12 @@ private struct PurchaseExpiration: View {
 private struct ReceivedDateCell: View {
     let purchase: Purchase
     @Environment(\.modelContext) private var modelContext
-    @State private var isPicking = false
 
     var body: some View {
-        TextLinkButton(
-            title: purchase.receivedDate.map { Format.shortDate($0) } ?? "Add",
-            color: purchase.receivedDate == nil ? Theme.textTertiary : Theme.text
-        ) { isPicking = true }
-        .popover(isPresented: $isPicking) {
-            VStack(spacing: 10) {
-                DatePicker("", selection: day, displayedComponents: .date)
-                    .labelsHidden()
-                    .datePickerStyle(.graphical)
-                    .tint(Theme.primary)
-                if purchase.receivedDate != nil {
-                    Button("Clear") { set(nil) }
-                        .buttonStyle(.themedSecondary)
-                }
-            }
-            .padding(14)
+        PastDayButton(day: purchase.receivedDate) { received in
+            purchase.receivedDate = received
+            try? modelContext.save()
         }
-    }
-
-    private var day: Binding<Date> {
-        Binding(
-            get: { purchase.receivedDate.flatMap { Day.localDate(from: $0) } ?? Date() },
-            set: { set(Day.string(from: $0)) }
-        )
-    }
-
-    private func set(_ received: String?) {
-        purchase.receivedDate = received
-        try? modelContext.save()
-        isPicking = false
     }
 }
 
@@ -166,7 +139,7 @@ struct PurchasesView: View {
             DataColumn("Order Date", sortKey: .date, weight: 1.15, isNumeric: true) { purchase in
                 Text(Format.longDate(purchase.date))
             },
-            DataColumn("Received", sortKey: .received, weight: 0.85) { purchase in
+            DataColumn("Received", sortKey: .received, weight: 1.3) { purchase in
                 ReceivedDateCell(purchase: purchase)
             },
             DataColumn("Product #", sortKey: .productNumber, weight: 1) { purchase in
