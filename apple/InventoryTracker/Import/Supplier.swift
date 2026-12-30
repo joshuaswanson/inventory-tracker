@@ -26,7 +26,7 @@ nonisolated struct Supplier: Identifiable, Hashable {
     /// manufacturer's numbers already read, so those product pages need not be read again.
     var collectScript: String?
 
-    static let all = [supplyClinic, benco, elevate, dentalMarket, kettenbach, net32, tdsc, frontier]
+    static let all = [supplyClinic, benco, elevate, dentalMarket, kettenbach, net32, tdsc, frontier, darby]
     static let historyDays = 3 * 365
 
     static func withID(_ id: String) -> Supplier? {
@@ -798,6 +798,99 @@ nonisolated extension Supplier {
         }
         for (const line of lines) line.productNumber = products[line.manuCode]?.number ?? productNumbers[line.manuCode] ?? line.manuCode;
         return JSON.stringify({ ordersFound: orders.length, lines, products });
+        """#
+    )
+    static let darby = Supplier(
+        id: "darby",
+        name: "Darby Dental",
+        cookieDomain: "darbydental",
+        ordersURL: URL(string: "https://www.darbydental.com/darby/order/history/")!,
+        signInURL: URL(string: "https://www.darbydental.com/customer/account/login/")!,
+        signInPath: "/customer/account/login",
+        passwordFieldMarkup: "customer-account-login",
+        signInScript: signInScript(email: "#form-login-username", password: "#form-login-password"),
+        submittedFormResetScript: passwordClearedScript,
+        extractionScript: "",
+        collectScript: #"""
+        const parse = async (address) => {
+          const response = await fetch(address, { credentials: "include" });
+          return { document: new DOMParser().parseFromString(await response.text(), "text/html"), address: response.url ?? "" };
+        };
+        const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+        const toDate = (text) => {
+          const parts = text.match(/([A-Za-z]{3})[a-z]* (\d{1,2}), (\d{4})/);
+          if (!parts) return "";
+          return `${String(months.indexOf(parts[1].toLowerCase()) + 1).padStart(2, "0")}/${parts[2].padStart(2, "0")}/${parts[3]}`;
+        };
+        const tidy = (text) => (text ?? "").replace(/\s+/g, " ").trim();
+        const labelled = (row, label) => {
+          const cell = [...row.children].find((candidate) => tidy(candidate.querySelector("span")?.textContent).toLowerCase() === label);
+          if (!cell) return "";
+          const value = cell.cloneNode(true);
+          value.querySelector("span")?.remove();
+          return tidy(value.textContent);
+        };
+        const since = new Date();
+        since.setFullYear(since.getFullYear() - 3);
+        const from = since.toISOString().slice(0, 10);
+        const orders = new Map();
+        for (let page = 1; page <= 30; page++) {
+          const list = await parse(`${location.origin}/darby/order/history/?advanced-filtering=&order-date-from=${from}&p=${page}`);
+          if (/\/customer\/account\/login/.test(list.address) || !list.document.querySelector("#darby-my-orders-table")) {
+            if (page === 1) return JSON.stringify({ signedOut: true, ordersFound: 0, lines: [] });
+            break;
+          }
+          let added = 0;
+          for (const row of list.document.querySelectorAll("#darby-my-orders-table tbody tr")) {
+            const view = row.querySelector('a[href*="/darby/order/view/"]');
+            const invoice = tidy(row.querySelector("th")?.firstChild?.textContent);
+            if (!view || !invoice || orders.has(invoice)) continue;
+            orders.set(invoice, { url: new URL(view.getAttribute("href"), location.origin).href, date: toDate(tidy(row.textContent)) });
+            added += 1;
+          }
+          if (added === 0) break;
+        }
+        const lines = [];
+        const pages = new Map();
+        for (const [invoice, order] of orders) {
+          const known = knownOrders.includes(invoice);
+          if (known && knownProducts.length === 0) continue;
+          const detail = (await parse(order.url)).document;
+          for (const row of detail.querySelectorAll("#darby-order-items tbody tr")) {
+            const name = labelled(row, "product name");
+            const sku = labelled(row, "sku");
+            if (!name || !sku) continue;
+            const productURL = `${location.origin}/${encodeURIComponent(sku)}.html`;
+            if (!known || knownProducts.includes(sku)) pages.set(sku, productURL);
+            if (known) continue;
+            lines.push({
+              date: order.date,
+              vendor: "Darby Dental",
+              suborderNumber: invoice,
+              name,
+              manuCode: sku,
+              quantity: labelled(row, "qty"),
+              unitPrice: labelled(row, "unit price"),
+              status: "",
+              productURL,
+            });
+          }
+        }
+        const products = {};
+        const unread = [...pages].filter(([code]) => !(code in productNumbers));
+        for (let index = 0; index < unread.length; index += 8) {
+          await Promise.all(unread.slice(index, index + 8).map(async ([code, url]) => {
+            const product = (await parse(url).catch(() => null))?.document;
+            const number = tidy(product?.querySelector('[data-th="Manufacturer Product Number"]')?.textContent) || undefined;
+            const image = product?.querySelector('meta[property="og:image"]')?.getAttribute("content") || undefined;
+            products[code] = { number, url, image };
+          }));
+        }
+        for (const line of lines) {
+          line.productNumber = products[line.manuCode]?.number ?? productNumbers[line.manuCode] ?? line.manuCode;
+          line.imageURL = products[line.manuCode]?.image ?? "";
+        }
+        return JSON.stringify({ ordersFound: orders.size, lines, products });
         """#
     )
 

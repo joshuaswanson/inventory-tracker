@@ -19,6 +19,7 @@ enum VendorLogos {
         ("tradent", "tradentsupply.com"),
         ("supplyclinic", "supplyclinic.com"),
         ("net32", "net32.com"),
+        ("darby", "www.darbydental.com"),
     ]
 
     static func knownWebsite(for name: String) -> String? {

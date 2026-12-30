@@ -451,6 +451,52 @@ private let orderPage = """
         #expect(first.status == "Completed")
     }
 
+    @Test func darbyReadsInvoicesAndTheManufacturerNumberFromEachProductPage() async throws {
+        let page = """
+        <html><body><script>
+        const history = `<table id="darby-my-orders-table"><tbody>
+          <tr><th id="order2"> 6348838 <p>Dec 1, 2026</p></th><td>Dec 1, 2026</td><td>$12.84</td><td><a href="/darby/order/view/order_id/22/">View</a></td></tr>
+          <tr><th id="order1"> 6325730 <p>Nov 17, 2026</p></th><td>Nov 17, 2026</td><td>$42.58</td><td><a href="/darby/order/view/order_id/11/">View</a></td></tr>
+        </tbody></table>`;
+        const cell = (label, value) => `<td><span class="font-bold">${label}</span> ${value}</td>`;
+        const pages = {
+          "order/history": history,
+          "order_id/22/": `<table id="darby-order-items"><tbody><tr>${cell("Product Name", "<span>SharpSafety Sharps Containers, 2.2 Quart</span>")}${cell("SKU", "0063217")}
+            ${cell("Unit Price", '<span class="price">$3.21</span>')}${cell("Extended Price", "$12.84")}${cell("Qty", "4")}</tr></tbody></table>`,
+          "0063217.html": `<html><head><meta property="og:image" content="https://store.example/media/0063217.jpg"></head>
+            <body><table><tr><th>Manufacturer Product Number:</th><td data-th="Manufacturer Product Number">1522SA </td></tr></table></body></html>`,
+        };
+        window.fetch = async (address) => {
+          const key = Object.keys(pages).find((candidate) => address.includes(candidate));
+          return { ok: true, status: 200, url: address, text: async () => pages[key] ?? "" };
+        };
+        </script></body></html>
+        """
+        let browser = SupplierBrowser(supplier: .darby)
+        try await browser.loadHTML(page, baseURL: URL(string: "https://store.example/"))
+        let lines = try await browser.collectFromService(knownOrders: ["6325730"])
+        #expect(browser.ordersFound == 2)
+        #expect(lines.count == 1)
+        let first = try #require(lines.first)
+        #expect(first.date == "2026-12-01")
+        #expect(first.vendor == "Darby Dental")
+        #expect(first.suborderNumber == "6348838")
+        #expect(first.name == "SharpSafety Sharps Containers, 2.2 Quart")
+        #expect(first.manuCode == "0063217")
+        #expect(first.productNumber == "1522SA")
+        #expect(first.quantity == 4)
+        #expect(first.unitPrice == 3.21)
+        #expect(first.productURL == "https://store.example/0063217.html")
+        #expect(first.imageURL == "https://store.example/media/0063217.jpg")
+    }
+
+    @Test func darbyLoginPageCountsAsSignedOutButItsOrdersPageDoesNot() {
+        let login = "https://www.darbydental.com/customer/account/login/referer/abc/"
+        #expect(Supplier.darby.isSignInPage(url: login, markup: "<body class=\"customer-account-login\">"))
+        let orders = "https://www.darbydental.com/darby/order/history/"
+        #expect(!Supplier.darby.isSignInPage(url: orders, markup: "<body class=\"darby-order-history\"><input id=\"form-login-password\" type=\"password\">"))
+    }
+
     @Test func tdscRereadsKnownOrdersOnlyForProductLinks() async throws {
         let page = """
         <html><body><script>
